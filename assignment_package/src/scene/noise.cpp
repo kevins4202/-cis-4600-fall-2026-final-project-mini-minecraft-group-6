@@ -55,3 +55,36 @@ float worleyNoise(glm::vec2 uv) {
     }
     return minDist;
 }
+
+glm::vec3 random3(glm::vec3 p) {
+    return glm::fract(glm::sin(glm::vec3(glm::dot(p, glm::vec3(127.1f, 311.7f, 191.999f)),
+                                         glm::dot(p, glm::vec3(269.5f, 183.3f, 765.54f)),
+                                         glm::dot(p, glm::vec3(420.69f, 631.2f, 109.21f))))
+                      * 43758.5453f);
+}
+
+static float quinticFalloff(float t) {
+    return 1.f - 6.f * t*t*t*t*t + 15.f * t*t*t*t - 10.f * t*t*t;
+}
+
+static float surflet3D(glm::vec3 p, glm::vec3 gridPoint) {
+    glm::vec3 t = glm::abs(p - gridPoint);
+    float falloff = quinticFalloff(t.x) * quinticFalloff(t.y) * quinticFalloff(t.z);
+    glm::vec3 gradient = random3(gridPoint) * 2.f - glm::vec3(1.f);
+    glm::vec3 diff = p - gridPoint;
+    float height = glm::dot(diff, gradient);
+    return height * falloff;
+}
+
+float perlinNoise3D(glm::vec3 p) {
+    float surfletSum = 0.f;
+    glm::vec3 cell = glm::floor(p);
+    for (int dx = 0; dx <= 1; ++dx) {
+        for (int dy = 0; dy <= 1; ++dy) {
+            for (int dz = 0; dz <= 1; ++dz) {
+                surfletSum += surflet3D(p, cell + glm::vec3(dx, dy, dz));
+            }
+        }
+    }
+    return surfletSum;
+}

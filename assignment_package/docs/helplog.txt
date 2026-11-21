@@ -12,3 +12,5 @@ Lucas Qu:
   Issues I resolved:
   - calculation of mouse deltas between frames using a stored last position, this fixed the sensitivity and spinning
   - no position change due to lack of use of the calculated velocity
+
+Belle Hsieh:

@@ -7,6 +7,8 @@
 #include "scene/camera.h"
 #include "scene/terrain.h"
 #include "scene/player.h"
+#include "scene/quad.h"
+#include "framebuffer.h"
 
 #include <QOpenGLVertexArrayObject>
 #include <QOpenGLShaderProgram>
@@ -21,6 +23,10 @@ private:
     ShaderProgram m_progLambert;// A shader program that uses lambertian reflection
     ShaderProgram m_progFlat;// A shader program that uses "flat" reflection (no shadowing at all)
     ShaderProgram m_progInstanced;// A shader program that is designed to be compatible with instanced rendering
+    ShaderProgram m_progPostProcess; // Draws the rendered scene onto a screen quad, tinted when submerged
+
+    FrameBuffer m_frameBuffer; // The scene is rendered here first then post-processed onto the screen
+    Quad m_screenQuad;         // Screen-spanning quad for the post-process pass
 
     GLuint vao; // A handle for our vertex array object. This will store the VBOs created in our geometry classes.
                 // Don't worry too much about this. Just know it is necessary in order to render geometry.
@@ -38,6 +44,7 @@ private:
     void sendPlayerDataToGUI() const;
 
     qint64 m_previousTime; // Need this for the time delta
+    qint64 m_startTime;    // For animating the post-process effect
 
     // MOUSE POSITIONAL DATA
 
