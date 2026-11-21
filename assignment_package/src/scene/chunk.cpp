@@ -43,6 +43,10 @@ glm::vec4 blockColor(BlockType type) {
     return glm::vec4(0.f, 0.f, 0.75f, 1.f);
   case SNOW:
     return glm::vec4(1.f, 1.f, 1.f, 1.f);
+  case LAVA:
+    return glm::vec4(glm::vec3(207.f, 70.f, 16.f) / 255.f, 1.f);
+  case BEDROCK:
+    return glm::vec4(0.15f, 0.15f, 0.15f, 1.f);
   default:
     return glm::vec4(1.f, 0.f, 1.f, 1.f);
   }
