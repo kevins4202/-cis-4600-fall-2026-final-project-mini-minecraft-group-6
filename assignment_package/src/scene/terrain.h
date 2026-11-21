@@ -19,6 +19,8 @@ glm::ivec2 toCoords(int64_t k);
 int mountainHeight(int x, int z);
 int grasslandHeight(int x, int z);
 float biomeBlend(int x, int z);
+// 3D Perlin noise sampled at a world-space block
+float caveNoise(int x, int y, int z);
 
 // The container class for all of the Chunks in the game.
 // Ultimately, while Terrain will always store all Chunks,
@@ -69,6 +71,10 @@ public:
   static constexpr int ZONE_SIZE = 64;
   static constexpr int RENDER_ZONE_RADIUS = 1;
   static constexpr int GENERATION_ZONE_RADIUS = 2;
+  // carve caves below the surface and flood the lowest cavities with lava
+  static constexpr int CAVE_MIN_Y = 1;
+  static constexpr int CAVE_MAX_Y = 128;
+  static constexpr int LAVA_LEVEL = 25;
 
   Terrain(OpenGLContext *context);
   ~Terrain();
@@ -92,6 +98,9 @@ public:
   // values) return the block stored at that point in space.
   BlockType getGlobalBlockAt(int x, int y, int z) const;
   BlockType getGlobalBlockAt(glm::vec3 p) const;
+  // Like getGlobalBlockAt, but returns EMPTY instead of throwing when the
+  // point is out of the world's height range or its Chunk isn't loaded
+  BlockType getBlockOrEmpty(glm::vec3 p) const;
   // Given a world-space coordinate (which may have negative
   // values) set the block at that point in space to the
   // given type.

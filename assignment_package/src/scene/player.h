@@ -15,6 +15,8 @@ private:
     // Flag / Mode for touching floor or flight mode
     bool m_flightMode = true;
     bool m_grounded = false;
+    // Spacebar is held (used to swim upward while in a liquid)
+    bool m_swimUp = false;
 
     float m_pitch; // up / down viewing angle (DEGREES)
 
@@ -59,4 +61,9 @@ public:
     // Break / place
     bool getTargetBlock(RayHit &hit) const;
     bool overlapsBlock(const glm::ivec3 &block) const;
+
+    // check if player's body inside water or lava
+    bool isInLiquid() const;
+    // used for the underwater/lava overlay
+    BlockType cameraMedium() const;
 };

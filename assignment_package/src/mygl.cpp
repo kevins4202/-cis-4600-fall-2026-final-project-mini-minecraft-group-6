@@ -20,6 +20,8 @@ MyGL::MyGL(QWidget *parent)
     : OpenGLContext(parent),
       m_worldAxes(this),
       m_progLambert(this), m_progFlat(this), m_progInstanced(this),
+      m_progPostProcess(this),
+      m_frameBuffer(this, 1, 1, 1), m_screenQuad(this),
       m_terrain(this), m_player(glm::vec3(80.5f, 150.f, 80.5f), m_terrain)
 {
     // Connect the timer to a function so that when the timer ticks the function is executed
@@ -27,6 +29,7 @@ MyGL::MyGL(QWidget *parent)
 
     // Initial dT incorrect which leads to huge -y velocity
     m_previousTime = QDateTime::currentMSecsSinceEpoch();
+    m_startTime = m_previousTime;
 
     // Tell the timer to redraw 60 times per second
     m_timer.start(16);
@@ -87,6 +90,7 @@ void MyGL::initializeGL()
 
     // Create a Vertex Attribute Object
     glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
 
     //Create the instance of the world axes
     m_worldAxes.createVBOdata();
@@ -96,11 +100,10 @@ void MyGL::initializeGL()
     // Create and set up the flat lighting shader
     m_progFlat.create(":/glsl/flat.vert.glsl", ":/glsl/flat.frag.glsl");
     m_progInstanced.create(":/glsl/instanced.vert.glsl", ":/glsl/lambert.frag.glsl");
+    // Post-process shader for the underwater / lava overlay
+    m_progPostProcess.create(":/glsl/passthrough.vert.glsl", ":/glsl/postprocess.frag.glsl");
+    m_screenQuad.createVBOdata();
 
-
-    // We have to have a VAO bound in OpenGL 3.2 Core. But if we're not
-    // using multiple VAOs, we can just bind one once.
-    glBindVertexArray(vao);
 
     m_terrain.CreateTestScene(m_player.mcr_position);
     m_terrain.expandTerrain(m_player.mcr_position);
@@ -120,6 +123,11 @@ void MyGL::resizeGL(int w, int h) {
     m_progLambert.setUnifMat4("u_ViewProj", viewproj);
     m_progFlat.setUnifMat4("u_ViewProj", viewproj);
     m_progInstanced.setUnifMat4("u_ViewProj", viewproj);
+
+    // Framebuffer works in device pixels
+    m_frameBuffer.resize(static_cast<unsigned int>(w), static_cast<unsigned int>(h),
+                         static_cast<unsigned int>(devicePixelRatio()));
+    m_frameBuffer.create();
 
     printGLErrorLog();
 
@@ -166,7 +174,8 @@ void MyGL::sendPlayerDataToGUI() const {
 // MyGL's constructor links update() to a timer that fires 60 times per second,
 // so paintGL() called at a rate of 60 frames per second.
 void MyGL::paintGL() {
-    // Clear the screen so that we only see newly drawn images
+    // First pass render the 3D scene into our off-screen framebuffer
+    m_frameBuffer.bindFrameBuffer();
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     glm::mat4 viewproj = m_player.mcr_camera.getViewProj();
@@ -179,6 +188,29 @@ void MyGL::paintGL() {
     glDisable(GL_DEPTH_TEST);
     m_progFlat.setUnifMat4("u_Model", glm::mat4());
     m_progFlat.draw(m_worldAxes);
+    glEnable(GL_DEPTH_TEST);
+
+    // Second pass to draw the scene texture onto a screen quad with the post-process shader
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+    glViewport(0, 0, m_frameBuffer.width(), m_frameBuffer.height());
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    int effect = 0;
+    const BlockType medium = m_player.cameraMedium();
+    if (medium == WATER) {
+        effect = 1;
+    } else if (medium == LAVA) {
+        effect = 2;
+    }
+
+    m_frameBuffer.bindToTextureSlot(0);
+    m_progPostProcess.setUnifInt("u_Texture", 0);
+    m_progPostProcess.setUnifInt("u_Effect", effect);
+    m_progPostProcess.setUnifFloat("u_Time",
+        (QDateTime::currentMSecsSinceEpoch() - m_startTime) / 1000.f);
+
+    glDisable(GL_DEPTH_TEST);
+    m_progPostProcess.draw(m_screenQuad);
     glEnable(GL_DEPTH_TEST);
 }
 
@@ -285,6 +317,10 @@ void MyGL::mousePressEvent(QMouseEvent *e)
     }
 
     if (e->button() == Qt::LeftButton) {
+        // Bedrock can't be broken
+        if (m_terrain.getGlobalBlockAt(block.x, block.y, block.z) == BEDROCK) {
+            return;
+        }
         // Break the block we hit
         m_terrain.setGlobalBlockAt(
             block.x, block.y, block.z, EMPTY
@@ -302,9 +338,9 @@ void MyGL::mousePressEvent(QMouseEvent *e)
             return;
         }
 
-        // Don't replace an existing block
-        if (m_terrain.getGlobalBlockAt(
-                target.x, target.y, target.z) != EMPTY) {
+        // Don't replace an existing block (liquids can be built into)
+        const BlockType existing = m_terrain.getGlobalBlockAt(target.x, target.y, target.z);
+        if (existing != EMPTY && !isLiquid(existing)) {
             return;
         }
 

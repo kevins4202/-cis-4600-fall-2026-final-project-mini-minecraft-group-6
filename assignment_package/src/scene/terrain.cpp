@@ -56,6 +56,11 @@ float biomeBlend(int x, int z) {
   return glm::smoothstep(0.25f, 0.75f, noise);
 }
 
+float caveNoise(int x, int y, int z) {
+  glm::vec3 p = (glm::vec3(x, y, z) + glm::vec3(0.5f)) / glm::vec3(24.f, 16.f, 24.f);
+  return perlinNoise3D(p);
+}
+
 // Surround calls to this with try-catch if you don't know whether
 // the coordinates at x, y, z have a corresponding Chunk
 BlockType Terrain::getGlobalBlockAt(int x, int y, int z) const {
@@ -74,6 +79,14 @@ BlockType Terrain::getGlobalBlockAt(int x, int y, int z) const {
 }
 
 BlockType Terrain::getGlobalBlockAt(glm::vec3 p) const { return getGlobalBlockAt(p.x, p.y, p.z); }
+
+BlockType Terrain::getBlockOrEmpty(glm::vec3 p) const {
+  const glm::ivec3 cell = glm::ivec3(glm::floor(p));
+  if (cell.y < 0 || cell.y >= 256 || !hasChunkAt(cell.x, cell.z)) {
+    return EMPTY;
+  }
+  return getGlobalBlockAt(cell.x, cell.y, cell.z);
+}
 
 bool Terrain::hasChunkAt(int x, int z) const {
   // Map x and z to their nearest Chunk corner
@@ -311,8 +324,13 @@ void fillColumn(Chunk &chunk, int localX, int localZ, int x, int z) {
   float t = biomeBlend(x, z);
   int h = static_cast<int>(glm::mix(float(grasslandHeight(x, z)), float(mountainHeight(x, z)), t));
   h = glm::clamp(h, 129, 255);
-  for (int y = 0; y <= 128; ++y) {
-    setBlock(y, STONE);
+  setBlock(0, BEDROCK);
+  for (int y = Terrain::CAVE_MIN_Y; y <= Terrain::CAVE_MAX_Y; ++y) {
+    if (caveNoise(x, y, z) < 0.f) {
+      setBlock(y, y < Terrain::LAVA_LEVEL ? LAVA : EMPTY);
+    } else {
+      setBlock(y, STONE);
+    }
   }
   if (t < 0.5f) {
     for (int y = 129; y < h; ++y) {
@@ -363,7 +381,8 @@ bool Terrain::isSolidAt(const glm::ivec3 &cell) const {
     return true;
   }
 
-  return getGlobalBlockAt(cell.x, cell.y, cell.z) != EMPTY;
+  const BlockType block = getGlobalBlockAt(cell.x, cell.y, cell.z);
+  return block != EMPTY && !isLiquid(block);
 }
 
 bool Terrain::gridMarch(glm::vec3 origin, glm::vec3 ray, RayHit &hit) const {

@@ -8,6 +8,10 @@
 static constexpr float HALF_WIDTH = 0.3f;
 // leave headroom beneath two-block-high ceilings
 static constexpr float PLAYER_HEIGHT = 1.8f;
+// movement (lateral and falling) is slowed to 2/3 speed inside liquids
+static constexpr float LIQUID_SPEED_SCALE = 2.f / 3.f;
+// constant upward speed while holding space in a liquid
+static constexpr float SWIM_SPEED = 4.f;
 
 Player::Player(glm::vec3 pos, const Terrain &terrain)
     : Entity(pos), m_velocity(0,0,0), m_acceleration(0,0,0),
@@ -84,8 +88,10 @@ void Player::processInputs(InputBundle &inputs) {
         if (inputs.qPressed) m_acceleration -= acceleration * m_up;
     }
 
+    m_swimUp = inputs.spacePressed;
+
     // When on the ground, and when space is pressed we can jump
-    if (!m_flightMode && inputs.spacePressed && m_grounded) {
+    if (!m_flightMode && inputs.spacePressed && m_grounded && !isInLiquid()) {
         m_velocity.y = 10.f;
         m_grounded = false;
     }
@@ -109,7 +115,16 @@ void Player::computePhysics(float dT, const Terrain &terrain) {
 
     m_velocity += acceleration * dT;
 
+    const bool inLiquid = !m_flightMode && isInLiquid();
+    // holding space in water/lava swims straight up at a constant rate
+    if (inLiquid && m_swimUp) {
+        m_velocity.y = SWIM_SPEED;
+    }
+
     glm::vec3 displacement = m_velocity * dT;
+    if (inLiquid) {
+        displacement *= LIQUID_SPEED_SCALE;
+    }
 
     if (m_flightMode) {
         m_grounded = false;
@@ -296,4 +311,21 @@ bool Player::overlapsBlock(const glm::ivec3 &block) const
            && playerMax.y > blockMin.y
            && playerMin.z < blockMax.z
            && playerMax.z > blockMin.z;
+}
+// liquids
+
+bool Player::isInLiquid() const
+{
+    const float ys[] = {0.1f, PLAYER_HEIGHT * 0.5f};
+    for (float y : ys) {
+        if (isLiquid(mcr_terrain.getBlockOrEmpty(m_position + glm::vec3(0.f, y, 0.f)))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+BlockType Player::cameraMedium() const
+{
+    return mcr_terrain.getBlockOrEmpty(m_camera.mcr_position);
 }

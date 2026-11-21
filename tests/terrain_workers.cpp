@@ -21,6 +21,7 @@ int main(int argc, char **argv) {
         pool.start(new BlockTypeWorker(glm::ivec2(0, 0), nullptr, blocks));
         pool.waitForDone();
         int zones = 0;
+        bool sawCave = false, sawLava = false, sawStone = false;
         BlockTypeResult zone;
         std::vector<Chunk*> filledChunks;
         while (blocks.tryPop(zone, filledChunks)) {
@@ -38,9 +39,16 @@ int main(int argc, char **argv) {
                 require(chunk->elemCount(INDEX) == -1, "block worker uploaded gpu data");
                 for (int x = 0; x < 16; ++x) {
                     for (int z = 0; z < 16; ++z) {
-                        require(chunk->getLocalBlockAt(x, 0, z) == STONE, "missing stone foundation");
-                        require(chunk->getLocalBlockAt(x, 128, z) == STONE, "missing upper foundation");
+                        require(chunk->getLocalBlockAt(x, 0, z) == BEDROCK, "missing bedrock foundation");
                         const int wx = origin.x + x, wz = origin.y + z;
+                        for (int y : {1, 24, 25, 64, 128}) {
+                            const BlockType expected = caveNoise(wx, y, wz) < 0.f
+                                ? (y < Terrain::LAVA_LEVEL ? LAVA : EMPTY) : STONE;
+                            require(chunk->getLocalBlockAt(x, y, z) == expected, "worker cave data differs from generation rules");
+                            sawCave |= expected == EMPTY;
+                            sawLava |= expected == LAVA;
+                            sawStone |= expected == STONE;
+                        }
                         const float blend = biomeBlend(wx, wz);
                         const int h = int(glm::mix(float(grasslandHeight(wx, wz)), float(mountainHeight(wx, wz)), blend));
                         const BlockType top = blend < .5f ? GRASS : (h > 200 ? SNOW : STONE);
@@ -51,6 +59,7 @@ int main(int argc, char **argv) {
             ++zones;
         }
         require(zones == 2, "completion queue lost or duplicated a zone");
+        require(sawCave && sawLava && sawStone, "worker zones did not contain caves, lava, and stone");
 
         Chunk center(nullptr, 0, 0), neighbor(nullptr, 16, 0);
         center.setLocalBlockAt(15, 10, 0, STONE);
@@ -95,7 +104,7 @@ int main(int argc, char **argv) {
             Terrain terrain(nullptr);
             terrain.expandTerrain(glm::vec3(0, 150, 0));
         }
-        std::cout << "passed: shared chunk pointers, zone workers, four mesh vectors, boundary faces, snapshot isolation, errors, and shutdown\n";
+        std::cout << "passed: cave/lava/bedrock workers, shared chunk pointers, four mesh vectors, boundary faces, snapshot isolation, errors, and shutdown\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;
