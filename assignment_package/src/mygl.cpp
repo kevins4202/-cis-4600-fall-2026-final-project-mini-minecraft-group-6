@@ -81,6 +81,8 @@ void MyGL::initializeGL()
     // Set a few settings/modes in OpenGL rendering
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     // Set the color with which the screen is filled at the start of each render call.
     glClearColor(0.37f, 0.74f, 1.0f, 1);
 
@@ -88,6 +90,7 @@ void MyGL::initializeGL()
 
     // Create a Vertex Attribute Object
     glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
 
     //Create the instance of the world axes
     m_worldAxes.createVBOdata();
@@ -101,10 +104,6 @@ void MyGL::initializeGL()
     m_progPostProcess.create(":/glsl/passthrough.vert.glsl", ":/glsl/postprocess.frag.glsl");
     m_screenQuad.createVBOdata();
 
-
-    // We have to have a VAO bound in OpenGL 3.2 Core. But if we're not
-    // using multiple VAOs, we can just bind one once.
-    glBindVertexArray(vao);
 
     m_terrain.CreateTestScene(m_player.mcr_position);
     m_terrain.expandTerrain(m_player.mcr_position);
@@ -317,8 +316,6 @@ void MyGL::mousePressEvent(QMouseEvent *e)
         return;
     }
 
-    glm::ivec3 editedBlock = block;
-
     if (e->button() == Qt::LeftButton) {
         // Bedrock can't be broken
         if (m_terrain.getGlobalBlockAt(block.x, block.y, block.z) == BEDROCK) {
@@ -353,40 +350,7 @@ void MyGL::mousePressEvent(QMouseEvent *e)
         }
 
         m_terrain.setGlobalBlockAt(target.x, target.y, target.z, STONE);
-        editedBlock = target;
     }
-
-    constexpr int size = Terrain::CHUNK_SIZE;
-    const int chunkX = static_cast<int>(glm::floor(editedBlock.x / float(size))) * size;
-    const int chunkZ = static_cast<int>(glm::floor(editedBlock.z / float(size))) * size;
-    const int localX = editedBlock.x - chunkX;
-    const int localZ = editedBlock.z - chunkZ;
-
-    makeCurrent();
-    glBindVertexArray(vao);
-
-    auto rebuildIfLoaded = [this](int x, int z) {
-        if (m_terrain.hasChunkAt(x, z)) {
-            m_terrain.getChunkAt(x, z)->createVBOdata();
-        }
-    };
-
-    rebuildIfLoaded(chunkX, chunkZ);
-    if (localX == 0) {
-        rebuildIfLoaded(chunkX - size, chunkZ);
-    }
-    if (localX == size - 1) {
-        rebuildIfLoaded(chunkX + size, chunkZ);
-    }
-    if (localZ == 0) {
-        rebuildIfLoaded(chunkX, chunkZ - size);
-    }
-    if (localZ == size - 1) {
-        rebuildIfLoaded(chunkX, chunkZ + size);
-    }
-
-    doneCurrent();
-
 
     e->accept();
     update();

@@ -5,7 +5,9 @@
 #include "smartpointerhelp.h"
 #include <array>
 #include <unordered_map>
-#include <future>
+#include "terrainworkers.h"
+#include <QThreadPool>
+#include <unordered_set>
 #include <vector>
 
 // using namespace std;
@@ -43,32 +45,21 @@ private:
   // glm::ivec2s are not hashable by default, so they cannot be used as keys.
   std::unordered_map<int64_t, uPtr<Chunk>> m_chunks;
 
-  struct ChunkSnapshot {
-    glm::ivec2 origin;
-    Chunk::BlockData blocks;
-  };
-  struct ChunkVersion {
-    glm::ivec2 origin;
-    bool present;
-    uint64_t revision;
-  };
-  struct MeshUpload {
-    glm::ivec2 origin;
-    Chunk::MeshData mesh;
-  };
-  struct ChunkBuildResult {
-    glm::ivec2 origin;
-    Chunk::BlockData blocks;
-    std::vector<MeshUpload> meshes;
-  };
+  std::unordered_set<int64_t> m_generatedTerrain;
+  std::unordered_set<int64_t> m_generatingZones;
+  std::unordered_set<int64_t> m_meshingChunks;
+  std::unordered_set<int64_t> m_dirtyChunks;
 
-  // isolate one background job and track revisions to protect live block edits
-  std::future<ChunkBuildResult> m_pendingChunk;
-  std::vector<ChunkVersion> m_pendingVersions;
-  static ChunkBuildResult buildChunk(glm::ivec2 origin,
-                                    std::vector<ChunkSnapshot> snapshots);
-  bool publishCompletedChunk();
-  void queueChunk(glm::ivec2 origin);
+  // workers only share these mutex-protected queues with the main thread
+  FilledChunkCollection m_completedBlocks;
+  VBOResultCollection m_completedMeshes;
+  QThreadPool m_workerPool;
+
+  void linkChunkNeighbors(Chunk &chunk, int x, int z);
+  void markChunkAndNeighborsDirty(int x, int z);
+  void publishGeneratedZone();
+  void uploadCompletedMeshes();
+  void queueVBOWorker(glm::ivec2 origin);
 
   OpenGLContext *mp_context;
 
@@ -79,10 +70,10 @@ public:
   static constexpr int CHUNK_SIZE = 16;
   static constexpr int ZONE_SIZE = 64;
   static constexpr int RENDER_ZONE_RADIUS = 1;
-  // Caves are carved out of the stone layer in [CAVE_MIN_Y, CAVE_MAX_Y]
+  static constexpr int GENERATION_ZONE_RADIUS = 2;
+  // carve caves below the surface and flood the lowest cavities with lava
   static constexpr int CAVE_MIN_Y = 1;
   static constexpr int CAVE_MAX_Y = 128;
-  // Cave air below this height is flooded with lava
   static constexpr int LAVA_LEVEL = 25;
 
   Terrain(OpenGLContext *context);
@@ -92,7 +83,7 @@ public:
   // our chunk map at the given coordinates.
   // Returns a pointer to the created Chunk.
   Chunk *instantiateChunkAt(int x, int z);
-  // publish completed work and queue the nearest missing chunk
+  // scan nearby zones and advance block generation, meshing, and uploads
   void expandTerrain(const glm::vec3 &playerPosition);
   // Do these world-space coordinates lie within
   // a Chunk that exists?
@@ -131,4 +122,5 @@ public:
 
   // Fills every column of the Chunk whose corner is at (chunkX, chunkZ).
   void generateChunk(int chunkX, int chunkZ);
+  static void fillChunkBlocks(Chunk &chunk, int chunkX, int chunkZ);
 };
