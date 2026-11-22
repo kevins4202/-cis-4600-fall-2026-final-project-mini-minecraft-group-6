@@ -20,6 +20,7 @@ MyGL::MyGL(QWidget *parent)
     : OpenGLContext(parent),
       m_worldAxes(this),
       m_progLambert(this), m_progFlat(this), m_progInstanced(this),
+      m_blockAtlas(this),
       m_terrain(this), m_player(glm::vec3(80.5f, 150.f, 80.5f), m_terrain)
 {
     // Connect the timer to a function so that when the timer ticks the function is executed
@@ -45,6 +46,7 @@ MyGL::MyGL(QWidget *parent)
 
 MyGL::~MyGL() {
     makeCurrent();
+    m_blockAtlas.destroy();
     glDeleteVertexArrays(1, &vao);
 }
 
@@ -78,6 +80,8 @@ void MyGL::initializeGL()
     // Set a few settings/modes in OpenGL rendering
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     // Set the color with which the screen is filled at the start of each render call.
     glClearColor(0.37f, 0.74f, 1.0f, 1);
 
@@ -85,12 +89,17 @@ void MyGL::initializeGL()
 
     // Create a Vertex Attribute Object
     glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao); // Needed before any element-array buffer upload
 
     //Create the instance of the world axes
     m_worldAxes.createVBOdata();
 
     // Create and set up the diffuse shader
     m_progLambert.create(":/glsl/lambert.vert.glsl", ":/glsl/lambert.frag.glsl");
+    m_progLambert.initializeTerrainShader();
+    m_blockAtlas.create(":/textures/minecraft_textures_all.png");
+    m_progLambert.setTerrainTextureUnit(0);
+    m_textureClock.start();
     // Create and set up the flat lighting shader
     m_progFlat.create(":/glsl/flat.vert.glsl", ":/glsl/flat.frag.glsl");
     m_progInstanced.create(":/glsl/instanced.vert.glsl", ":/glsl/lambert.frag.glsl");
@@ -188,9 +197,28 @@ void MyGL::renderTerrain() {
     glm::mat4 identity(1.f);
     m_progLambert.setUnifMat4("u_Model", identity);
     m_progLambert.setUnifMat4("u_ModelInvTr", identity);
-    m_terrain.draw(zoneX - radius, zoneX + radius + Terrain::ZONE_SIZE,
-                   zoneZ - radius, zoneZ + radius + Terrain::ZONE_SIZE,
-                   &m_progLambert);
+    m_blockAtlas.bind(0);
+    m_progLambert.setTerrainTextureUnit(0);
+    m_progLambert.setTerrainTime(m_textureClock.elapsed() / 1000.f);
+
+    auto drawPass = [&](bool transparent) {
+        for (int x = zoneX - radius; x < zoneX + radius + Terrain::ZONE_SIZE;
+             x += Terrain::CHUNK_SIZE) {
+            for (int z = zoneZ - radius; z < zoneZ + radius + Terrain::ZONE_SIZE;
+                 z += Terrain::CHUNK_SIZE) {
+                if (m_terrain.hasChunkAt(x, z)) {
+                    m_progLambert.drawChunkPass(*m_terrain.getChunkAt(x, z), transparent);
+                }
+            }
+        }
+    };
+
+    glDepthMask(GL_TRUE);
+    drawPass(false); // ALL opaque chunks first, including lava.
+    glDepthMask(GL_FALSE);
+    drawPass(true);  // Then ALL transparent chunks (water and ice).
+    glDepthMask(GL_TRUE); // Restore for subsequent draws and the next frame.
+
 }
 
 
