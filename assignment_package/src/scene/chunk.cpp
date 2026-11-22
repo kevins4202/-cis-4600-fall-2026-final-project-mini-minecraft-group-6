@@ -104,9 +104,8 @@ Chunk::~Chunk() {
     destroyTransparentVBOdata();
 }
 
-void Chunk::createVBOdata() {
-    std::vector<glm::vec4> opaqueVertices, transparentVertices;
-    std::vector<GLuint> opaqueIndices, transparentIndices;
+Chunk::MeshData Chunk::buildMeshData() const {
+    MeshData mesh;
 
     for (int z = 0; z < 16; ++z) {
         for (int y = 0; y < 256; ++y) {
@@ -114,8 +113,8 @@ void Chunk::createVBOdata() {
                 BlockType block = getLocalBlockAt(x, y, z);
                 if (block == EMPTY) continue;
 
-                auto &vertices = isTransparent(block) ? transparentVertices : opaqueVertices;
-                auto &indices = isTransparent(block) ? transparentIndices : opaqueIndices;
+                auto &vertices = isTransparent(block) ? mesh.transparentVertices : mesh.opaqueVertices;
+                auto &indices = isTransparent(block) ? mesh.transparentIndices : mesh.opaqueIndices;
                 const glm::vec4 blockOffset(minX + x, y, minZ + z, 0.f);
                 const bool animated = block == WATER || block == LAVA;
 
@@ -153,24 +152,49 @@ void Chunk::createVBOdata() {
         }
     }
 
-    // Upload both passes even when one is empty: this clears stale geometry.
-    bufferVBOdata(opaqueVertices, opaqueIndices);
-    bufferTransparentVBOdata(transparentVertices, transparentIndices);
+    return mesh;
 }
 
-void Chunk::bufferVBOdata(const std::vector<glm::vec4> &vertexData,
-                          const std::vector<GLuint> &indices) {
-    indexCounts[INDEX] = static_cast<int>(indices.size());
-    if (!bufGenerated[INDEX]) generateBuffer(INDEX);
-    bindBuffer(INDEX);
-    mp_context->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                             indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
+void Chunk::createVBOdata() {
+    bufferVBOdata(buildMeshData());
+}
 
-    if (!bufGenerated[INTERLEAVED]) generateBuffer(INTERLEAVED);
-    bindBuffer(INTERLEAVED);
-    mp_context->glBufferData(GL_ARRAY_BUFFER,
-                             vertexData.size() * sizeof(glm::vec4),
-                             vertexData.data(), GL_STATIC_DRAW);
+void Chunk::bufferVBOdata(const MeshData &mesh) {
+    bufferMeshPart(mesh.opaqueVertices, mesh.opaqueIndices, INTERLEAVED, INDEX);
+    bufferTransparentVBOdata(mesh.transparentVertices, mesh.transparentIndices);
+}
+
+void Chunk::bufferMeshPart(
+    const std::vector<glm::vec4> &vertices,
+    const std::vector<GLuint> &indices,
+    BufferType vertexBuffer,
+    BufferType indexBuffer
+    ) {
+    indexCounts[indexBuffer] = static_cast<int>(indices.size());
+
+    if (!bufGenerated[indexBuffer]) {
+        generateBuffer(indexBuffer);
+    }
+    bindBuffer(indexBuffer);
+
+    mp_context->glBufferData(
+        GL_ELEMENT_ARRAY_BUFFER,
+        indices.size() * sizeof(GLuint),
+        indices.data(),
+        GL_STATIC_DRAW
+        );
+
+    if (!bufGenerated[vertexBuffer]) {
+        generateBuffer(vertexBuffer);
+    }
+    bindBuffer(vertexBuffer);
+
+    mp_context->glBufferData(
+        GL_ARRAY_BUFFER,
+        vertices.size() * sizeof(glm::vec4),
+        vertices.data(),
+        GL_STATIC_DRAW
+        );
 }
 
 void Chunk::bufferTransparentVBOdata(const std::vector<glm::vec4> &vertexData,
