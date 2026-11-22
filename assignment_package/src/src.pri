@@ -18,7 +18,10 @@ SOURCES += \
     $$PWD/scene/camera.cpp \
     $$PWD/playerinfo.cpp \
     $$PWD/scene/chunk.cpp \
-    $$PWD/scene/noise.cpp
+    $$PWD/scene/terrainworkers.cpp \
+    $$PWD/scene/noise.cpp \
+    $$PWD/scene/quad.cpp \
+    $$PWD/framebuffer.cpp
 
 HEADERS += \
     $$PWD/crosshair.h \
@@ -40,4 +43,7 @@ HEADERS += \
     $$PWD/scene/camera.h \
     $$PWD/playerinfo.h \
     $$PWD/scene/chunk.h \
-    $$PWD/scene/noise.h
+    $$PWD/scene/terrainworkers.h \
+    $$PWD/scene/noise.h \
+    $$PWD/scene/quad.h \
+    $$PWD/framebuffer.h

@@ -5,7 +5,10 @@
 #include "smartpointerhelp.h"
 #include <array>
 #include <unordered_map>
+#include "terrainworkers.h"
+#include <QThreadPool>
 #include <unordered_set>
+#include <vector>
 
 // using namespace std;
 
@@ -16,6 +19,8 @@ glm::ivec2 toCoords(int64_t k);
 int mountainHeight(int x, int z);
 int grasslandHeight(int x, int z);
 float biomeBlend(int x, int z);
+// 3D Perlin noise sampled at a world-space block
+float caveNoise(int x, int y, int z);
 
 // The container class for all of the Chunks in the game.
 // Ultimately, while Terrain will always store all Chunks,
@@ -40,20 +45,21 @@ private:
   // glm::ivec2s are not hashable by default, so they cannot be used as keys.
   std::unordered_map<int64_t, uPtr<Chunk>> m_chunks;
 
-  // We will designate every 64 x 64 area of the world's x-z plane
-  // as one "terrain generation zone". Every time the player moves
-  // near a portion of the world that has not yet been generated
-  // (i.e. its lower-left coordinates are not in this set), a new
-  // 4 x 4 collection of Chunks is created to represent that area
-  // of the world.
-  // The world that exists when the base code is run consists of exactly
-  // one 64 x 64 area with its lower-left corner at (0, 0).
-  // When milestone 1 has been implemented, the Player can move around the
-  // world to add more "terrain generation zone" IDs to this set.
-  // While only the 3 x 3 collection of terrain generation zones
-  // surrounding the Player should be rendered, the Chunks
-  // in the Terrain will never be deleted until the program is terminated.
   std::unordered_set<int64_t> m_generatedTerrain;
+  std::unordered_set<int64_t> m_generatingZones;
+  std::unordered_set<int64_t> m_meshingChunks;
+  std::unordered_set<int64_t> m_dirtyChunks;
+
+  // workers only share these mutex-protected queues with the main thread
+  FilledChunkCollection m_completedBlocks;
+  VBOResultCollection m_completedMeshes;
+  QThreadPool m_workerPool;
+
+  void linkChunkNeighbors(Chunk &chunk, int x, int z);
+  void markChunkAndNeighborsDirty(int x, int z);
+  void publishGeneratedZone();
+  void uploadCompletedMeshes();
+  void queueVBOWorker(glm::ivec2 origin);
 
   OpenGLContext *mp_context;
 
@@ -64,6 +70,11 @@ public:
   static constexpr int CHUNK_SIZE = 16;
   static constexpr int ZONE_SIZE = 64;
   static constexpr int RENDER_ZONE_RADIUS = 1;
+  static constexpr int GENERATION_ZONE_RADIUS = 2;
+  // carve caves below the surface and flood the lowest cavities with lava
+  static constexpr int CAVE_MIN_Y = 1;
+  static constexpr int CAVE_MAX_Y = 128;
+  static constexpr int LAVA_LEVEL = 25;
 
   Terrain(OpenGLContext *context);
   ~Terrain();
@@ -72,7 +83,7 @@ public:
   // our chunk map at the given coordinates.
   // Returns a pointer to the created Chunk.
   Chunk *instantiateChunkAt(int x, int z);
-  // generate surrounding zones and update meshes
+  // scan nearby zones and advance block generation, meshing, and uploads
   void expandTerrain(const glm::vec3 &playerPosition);
   // Do these world-space coordinates lie within
   // a Chunk that exists?
@@ -87,6 +98,9 @@ public:
   // values) return the block stored at that point in space.
   BlockType getGlobalBlockAt(int x, int y, int z) const;
   BlockType getGlobalBlockAt(glm::vec3 p) const;
+  // Like getGlobalBlockAt, but returns EMPTY instead of throwing when the
+  // point is out of the world's height range or its Chunk isn't loaded
+  BlockType getBlockOrEmpty(glm::vec3 p) const;
   // Given a world-space coordinate (which may have negative
   // values) set the block at that point in space to the
   // given type.
@@ -97,9 +111,8 @@ public:
   // ShaderProgram
   void draw(int minX, int maxX, int minZ, int maxZ, ShaderProgram *shaderProgram);
 
-  // Initializes the Chunks that store the 64 x 256 x 64 block scene you
-  // see when the base code is run.
-  void CreateTestScene();
+  // populate the spawn zone before physics starts and stream other chunks
+  void CreateTestScene(const glm::vec3 &playerPosition);
 
   // grid march helper
   bool gridMarch(glm::vec3 origin, glm::vec3 ray, RayHit &hit) const;
@@ -109,4 +122,5 @@ public:
 
   // Fills every column of the Chunk whose corner is at (chunkX, chunkZ).
   void generateChunk(int chunkX, int chunkZ);
+  static void fillChunkBlocks(Chunk &chunk, int chunkX, int chunkZ);
 };

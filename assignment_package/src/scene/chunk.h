@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <cstddef>
 #include <vector>
+#include <cstdint>
 
 
 //using namespace std;
@@ -15,8 +16,11 @@
 // block types, but in the scope of this project we'll never get anywhere near that many.
 enum BlockType : unsigned char
 {
-    EMPTY, GRASS, DIRT, STONE, WATER, SNOW, LAVA, ICE
+    EMPTY, GRASS, DIRT, STONE, WATER, SNOW, LAVA, ICE, BEDROCK
 };
+
+// Used for liquid behavior
+inline bool isLiquid(BlockType t) { return t == WATER || t == LAVA; }
 
 // The six cardinal directions in 3D space
 enum Direction : unsigned char
@@ -44,6 +48,7 @@ class Chunk : public Drawable {
 private:
     // All of the blocks contained within this Chunk
     std::array<BlockType, 65536> m_blocks;
+    uint64_t m_revision = 0;
     // The coordinates of the chunk's lower-left corner in world space
     int minX, minZ;
     // This Chunk's four neighbors to the north, south, east, and west
@@ -53,6 +58,8 @@ private:
     std::unordered_map<Direction, Chunk*, EnumHash> m_neighbors;
 
     BlockType getAdjacentBlockAt(int x, int y, int z) const;
+    void bufferMeshPart(const std::vector<glm::vec4> &vertices, const std::vector<GLuint> &indices,
+                        BufferType vertexBuffer, BufferType indexBuffer);
 
     GLuint m_transparentVBO = 0;
     GLuint m_transparentIBO = 0;
@@ -76,9 +83,22 @@ public:
     int transparentIndexCount() const;
     void destroyTransparentVBOdata();
 
+    using BlockData = std::array<BlockType, 65536>;
+    struct MeshData {
+        std::vector<glm::vec4> opaqueVertices;
+        std::vector<GLuint> opaqueIndices;
+        std::vector<glm::vec4> transparentVertices;
+        std::vector<GLuint> transparentIndices;
+    };
+
+    const BlockData &blockData() const { return m_blocks; }
+    void setBlockData(const BlockData &blocks) { m_blocks = blocks; ++m_revision; }
+    uint64_t revision() const { return m_revision; }
+    glm::ivec2 origin() const { return glm::ivec2(minX, minZ); }
+    // build mesh data from isolated snapshots without an opengl context
+    MeshData buildMeshData() const;
     void createVBOdata() override;
-    void bufferVBOdata(const std::vector<glm::vec4> &vertexData,
-                       const std::vector<GLuint> &indices);
+    void bufferVBOdata(const MeshData &mesh);
     BlockType getLocalBlockAt(unsigned int x, unsigned int y, unsigned int z) const;
     BlockType getLocalBlockAt(int x, int y, int z) const;
     void setLocalBlockAt(unsigned int x, unsigned int y, unsigned int z, BlockType t);

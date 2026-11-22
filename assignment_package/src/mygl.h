@@ -9,6 +9,8 @@
 #include "scene/player.h"
 #include "scene/texture.h"
 #include <QElapsedTimer>
+#include "scene/quad.h"
+#include "framebuffer.h"
 
 #include <QOpenGLVertexArrayObject>
 #include <QOpenGLShaderProgram>
@@ -23,6 +25,10 @@ private:
     ShaderProgram m_progLambert;// A shader program that uses lambertian reflection
     ShaderProgram m_progFlat;// A shader program that uses "flat" reflection (no shadowing at all)
     ShaderProgram m_progInstanced;// A shader program that is designed to be compatible with instanced rendering
+    ShaderProgram m_progPostProcess; // Draws the rendered scene onto a screen quad, tinted when submerged
+
+    FrameBuffer m_frameBuffer; // The scene is rendered here first then post-processed onto the screen
+    Quad m_screenQuad;         // Screen-spanning quad for the post-process pass
 
     Texture m_blockAtlas;
     QElapsedTimer m_textureClock;
@@ -44,6 +50,7 @@ private:
     void sendPlayerDataToGUI() const;
 
     qint64 m_previousTime; // Need this for the time delta
+    qint64 m_startTime;    // For animating the post-process effect
 
     // MOUSE POSITIONAL DATA
 
