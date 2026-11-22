@@ -313,6 +313,13 @@ void Terrain::CreateTestScene(const glm::vec3 &playerPosition) {
       generateChunk(x, z);
     }
   }
+
+  for (int x = zoneX; x < zoneX + ZONE_SIZE; x += CHUNK_SIZE) {
+      for (int z = zoneZ; z < zoneZ + ZONE_SIZE; z += CHUNK_SIZE) {
+          markChunkAndNeighborsDirty(x, z);
+      }
+  }
+
   m_generatedTerrain.insert(toKey(zoneX, zoneZ));
 }
 
