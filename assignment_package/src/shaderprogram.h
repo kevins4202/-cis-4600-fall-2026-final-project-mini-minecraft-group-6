@@ -9,6 +9,7 @@
 
 #define dict std::unordered_map
 
+class Chunk;
 
 class ShaderProgram
 {
@@ -21,6 +22,11 @@ public:
     dict<std::string, int> m_unifs;
 
     bool m_isReloading;
+
+    void initializeTerrainShader();
+    void setTerrainTextureUnit(int unit);
+    void setTerrainTime(float seconds);
+    void drawChunkPass(Chunk &chunk, bool transparent);
 
 public:
     ShaderProgram(OpenGLContext* context);
@@ -62,6 +68,16 @@ private:
     OpenGLContext* context;   // Since Qt's OpenGL support is done through classes like QOpenGLFunctions_3_2_Core,
                             // we need to pass our OpenGL context to the Drawable in order to call GL functions
                             // from within this class.
+
+    GLint m_terrainPos = -1;
+    GLint m_terrainNor = -1;
+    GLint m_terrainCol = -1;
+    GLint m_terrainUV = -1;
+    GLint m_terrainAnimated = -1;
+    GLint m_terrainStripWidth = -1;
+    GLint m_terrainTexture = -1;
+    GLint m_terrainTime = -1;
+
 };
 
 #endif // SHADERPROGRAM_H
