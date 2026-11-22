@@ -1,7 +1,6 @@
 #pragma once
 #include "drawable.h"
 #include "smartpointerhelp.h"
-#include "glm_includes.h"
 #include <array>
 #include <unordered_map>
 #include <cstddef>
@@ -16,7 +15,7 @@
 // block types, but in the scope of this project we'll never get anywhere near that many.
 enum BlockType : unsigned char
 {
-    EMPTY, GRASS, DIRT, STONE, WATER, SNOW
+    EMPTY, GRASS, DIRT, STONE, WATER, SNOW, LAVA, ICE
 };
 
 // The six cardinal directions in 3D space
@@ -55,9 +54,27 @@ private:
 
     BlockType getAdjacentBlockAt(int x, int y, int z) const;
 
+    GLuint m_transparentVBO = 0;
+    GLuint m_transparentIBO = 0;
+    int m_transparentIndexCount = 0;
+
+    void bufferTransparentVBOdata(
+        const std::vector<glm::vec4>& vertexData,
+        const std::vector<GLuint>& indices
+        );
+
 public:
     Chunk(OpenGLContext *context, int x, int z);
-    ~Chunk() override = default;
+    ~Chunk() override;
+    Chunk(const Chunk &) = delete;
+    Chunk &operator=(const Chunk &) = delete;
+
+    // Call with a VAO bound and the owning OpenGL context current
+    void bindOpaqueBuffers();
+    void bindTransparentBuffers();
+    int opaqueIndexCount() const;
+    int transparentIndexCount() const;
+    void destroyTransparentVBOdata();
 
     void createVBOdata() override;
     void bufferVBOdata(const std::vector<glm::vec4> &vertexData,
