@@ -7,6 +7,8 @@
 #include "scene/camera.h"
 #include "scene/terrain.h"
 #include "scene/player.h"
+#include "scene/texture.h"
+#include <QElapsedTimer>
 #include "scene/quad.h"
 #include "framebuffer.h"
 
@@ -27,6 +29,10 @@ private:
 
     FrameBuffer m_frameBuffer; // The scene is rendered here first then post-processed onto the screen
     Quad m_screenQuad;         // Screen-spanning quad for the post-process pass
+
+    Texture m_blockAtlas;
+    QElapsedTimer m_textureClock;
+    BlockType m_selectedBlock = STONE;
 
     GLuint vao; // A handle for our vertex array object. This will store the VBOs created in our geometry classes.
                 // Don't worry too much about this. Just know it is necessary in order to render geometry.

@@ -5,6 +5,67 @@
 #include <exception>
 #include <QDir>
 
+#include "scene/chunk.h"
+#include <stdexcept>
+
+void ShaderProgram::initializeTerrainShader() {
+    useMe();
+    m_terrainPos = context->glGetAttribLocation(prog, "vs_Pos");
+    m_terrainNor = context->glGetAttribLocation(prog, "vs_Nor");
+    m_terrainCol = context->glGetAttribLocation(prog, "vs_Col");
+    m_terrainUV = context->glGetAttribLocation(prog, "vs_UV");
+    m_terrainAnimated = context->glGetAttribLocation(prog, "vs_Animated");
+    m_terrainStripWidth = context->glGetAttribLocation(prog, "vs_StripWidth");
+    m_terrainTexture = context->glGetUniformLocation(prog, "u_Texture");
+    m_terrainTime = context->glGetUniformLocation(prog, "u_Time");
+    if (m_terrainPos < 0 || m_terrainNor < 0 || m_terrainCol < 0 ||
+        m_terrainUV < 0 || m_terrainAnimated < 0 || m_terrainStripWidth < 0 ||
+        m_terrainTexture < 0 || m_terrainTime < 0) {
+        throw std::runtime_error("Terrain shader is missing an attribute/uniform; check shader compile/link logs and qrc paths");
+    }
+}
+
+void ShaderProgram::setTerrainTextureUnit(int unit) {
+    useMe();
+    context->glUniform1i(m_terrainTexture, unit);
+}
+
+void ShaderProgram::setTerrainTime(float seconds) {
+    useMe();
+    context->glUniform1f(m_terrainTime, seconds);
+}
+
+void ShaderProgram::drawChunkPass(Chunk &chunk, bool transparent) {
+    const int count = transparent ? chunk.transparentIndexCount() : chunk.opaqueIndexCount();
+    if (count <= 0) return;
+    useMe();
+    if (transparent) chunk.bindTransparentBuffers();
+    else chunk.bindOpaqueBuffers();
+
+    // Four vec4 records per vertex: position, normal, white tint, UV/animation.
+    const GLsizei stride = static_cast<GLsizei>(4 * sizeof(glm::vec4));
+    auto attribute = [&](GLint location, GLint size, size_t offset) {
+        context->glEnableVertexAttribArray(static_cast<GLuint>(location));
+        context->glVertexAttribPointer(static_cast<GLuint>(location), size,
+                                          GL_FLOAT, GL_FALSE, stride,
+                                          reinterpret_cast<const void *>(offset));
+    };
+    attribute(m_terrainPos, 4, 0);
+    attribute(m_terrainNor, 4, sizeof(glm::vec4));
+    attribute(m_terrainCol, 4, 2 * sizeof(glm::vec4));
+    attribute(m_terrainUV, 2, 3 * sizeof(glm::vec4));
+    attribute(m_terrainAnimated, 1, 3 * sizeof(glm::vec4) + 2 * sizeof(float));
+    attribute(m_terrainStripWidth, 1, 3 * sizeof(glm::vec4) + 3 * sizeof(float));
+
+    context->glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr);
+    const GLint locations[] = {m_terrainPos, m_terrainNor, m_terrainCol,
+                               m_terrainUV, m_terrainAnimated, m_terrainStripWidth};
+    for (GLint location : locations) {
+        context->glDisableVertexAttribArray(static_cast<GLuint>(location));
+    }
+}
+
+
 
 ShaderProgram::ShaderProgram(OpenGLContext *context)
     : vertShader(), fragShader(), prog(),
