@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/textures"/>
+    <qresource prefix="/glsl">
+        <file alias="lambert_legacy.frag.glsl">glsl/lambert_legacy.frag.glsl</file>
+    </qresource>
+    <qresource prefix="/">
+        <file>textures/minecraft_textures_all.png</file>
+    </qresource>
+</RCC>
