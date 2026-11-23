@@ -9,6 +9,16 @@ Lucas Qu:
 - https://developer.apple.com/documentation/coregraphics/cgwarpmousecursorposition(_:)
 - This is because setPos() does not seem to work properly for some versions of Qt, specifically ones for macOS.
 
+11/19 3:44 PM: 
+- https://stackoverflow.com/questions/8866904/differences-and-relationship-between-glactivetexture-and-glbindtexture
+- I reviewed how glActiveTexture, glBindTexture, and sampler uniforms work together. 
+- This clarified why I bind the atlas to texture unit 0 and pass 0 to the shader’s sampler uniform, rather than passing the texture handle.
+
+11/20 9 PM:
+- https://stackoverflow.com/questions/28078930/qt-opengl-texture-transparency-issue
+- I reviewed how transparency interacts with the depth buffer. 
+- This explains drawing opaque blocks first, then disabling depth writes with glDepthMask(GL_FALSE) while drawing water, keeping depth testing enabled.
+
   Issues I resolved:
   - calculation of mouse deltas between frames using a stored last position, this fixed the sensitivity and spinning
   - no position change due to lack of use of the calculated velocity
