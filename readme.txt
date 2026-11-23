@@ -35,3 +35,11 @@ For the player physics, Terrain::isSolidAt now treats water and lava as non-soli
 To make the tints, I used the FrameBuffer provided. The scene is rendered into its texture first and then drawn to a screen quad by a post-process shader. MyGL checks which block the camera's eye is in each frame and passes it to the shader which tints the view blue in water and red in lava with a slight animated wobble.
 
 The hardest part for me was tuning the noise scale so caves formed connected tunnels instead of scattered pockets. Getting the framebuffer to work on macOS was also a bit of a challenge. I had to rebind QOpenGLWidget's own framebuffer instead of 0 and size the depth buffer for Retina displays.
+
+Lucas Qu - Texturing and Texture Animation
+
+I adapted the texture-loading code from Homework 5 to load the texture atlas using QImage, convert it to RGBA, flip it vertically, and upload it to the GPU. I bound the texture to a texture unit and connected it to a sampler2D in the Lambert fragment shader. I created a lookup table for the atlas’s 16 x 16 grid and assigned UV coordinates based on each block’s type and face direction, so grass uses different textures for its top, sides, and bottom.
+
+I extended the interleaved vertex data with UV coordinates, an animation flag, and the width of the animation strip, then updated ShaderProgram to read these attributes with the correct stride and offsets. I passed elapsed time to the fragment shader and used it to continuously scroll water and lava UVs across their repeated texture strips. The offsets wrap within those strips, while other block textures remain stationary. Texture colors are shaded using Lambert lighting, with the texture’s alpha preserved. For transparency, I enabled alpha blending and integrated the texture data with the separate opaque and transparent meshes, drawing opaque blocks before water and ice. I also updated face generation so opaque surfaces next to transparent blocks remain visible through them, while internal faces between adjacent water blocks are omitted.
+
+My main challenges were keeping the vertex layout consistent between the CPU and shaders, handling the atlas’s flipped Y coordinates, and making transparency work without hiding the terrain beneath water.
