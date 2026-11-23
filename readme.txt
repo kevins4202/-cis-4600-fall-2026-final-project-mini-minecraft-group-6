@@ -25,3 +25,7 @@ Workers publish filled Chunk pointers with ownership records to one shared colle
 My main challenges were preventing loading pauses and keeping meshes correct when blocks or neighbors changed during background work. I limited concurrent workers, prioritized nearby chunks, and capped uploads per frame so input, physics, and rendering remain responsive. Revision checks discard stale meshes after edits, and neighboring meshes are rebuilt when new chunks arrive to remove hidden boundary faces.
 
 Worker tests are in tests/terrain_workers.pro. They check shared chunk pointers, zone generation, opaque and transparent mesh data, boundary faces, snapshot isolation, error reporting, and shutdown.
+
+Belle Hsieh - Caves
+
+I implemented 3D Perlin noise in noise.cpp following the lecture slides and used eight surflets per cell. In generateColumn, I made it so that Y = 0 becomes bedrock and every block from Y = 1 to 128 where the noise is negative is carved out as empty or lava below Y = 25. I changed the player physics so that water and lava no longer block movement. To make the tints, I used the FrameBuffer provided to draw to a screen quad by a post-process shader that tints the view blue in water and red in lava. The hardest parts for me were tuning the noise scale so caves formed connected tunnels instead of scattered pockets. Getting the framebuffer to work on macOS was also a bit of a challenge. I had to rebind QOpenGLWidget's own framebuffer instead of 0 and sizing the depth buffer for Retina displays.

@@ -14,3 +14,6 @@ Lucas Qu:
   - no position change due to lack of use of the calculated velocity
 
 Belle Hsieh:
+11/21: I looked up how QOpenGLWidget handles framebuffers and high-DPI (Retina) displays for the post-process overlay https://doc.qt.io/qt-6/qopenglwidget.html
+- QOpenGLWidget renders into its own framebuffer so after drawing to the FrameBuffer I rebind defaultFramebufferObject() instead of 0.
+- OpenGL sizes are in device pixels so the FrameBuffer's texture and depth buffer are sized by devicePixelRatio().
