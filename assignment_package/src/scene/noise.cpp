@@ -1,4 +1,5 @@
 #include "noise.h"
+#include <array>
 
 glm::vec2 random2(glm::vec2 p) {
     return glm::fract(glm::sin(glm::vec2(glm::dot(p, glm::vec2(127.1f, 311.7f)),
@@ -67,10 +68,9 @@ static float quinticFalloff(float t) {
     return 1.f - 6.f * t*t*t*t*t + 15.f * t*t*t*t - 10.f * t*t*t;
 }
 
-static float surflet3D(glm::vec3 p, glm::vec3 gridPoint) {
+static float surflet3D(glm::vec3 p, glm::vec3 gridPoint, glm::vec3 gradient) {
     glm::vec3 t = glm::abs(p - gridPoint);
     float falloff = quinticFalloff(t.x) * quinticFalloff(t.y) * quinticFalloff(t.z);
-    glm::vec3 gradient = random3(gridPoint) * 2.f - glm::vec3(1.f);
     glm::vec3 diff = p - gridPoint;
     float height = glm::dot(diff, gradient);
     return height * falloff;
@@ -78,11 +78,28 @@ static float surflet3D(glm::vec3 p, glm::vec3 gridPoint) {
 
 float perlinNoise3D(glm::vec3 p) {
     float surfletSum = 0.f;
-    glm::vec3 cell = glm::floor(p);
+    const glm::vec3 cell = glm::floor(p);
+    // nearby vertical samples reuse the same eight gradients on each worker
+    thread_local bool initialized = false;
+    thread_local glm::vec3 cachedCell;
+    thread_local std::array<glm::vec3, 8> gradients;
+    if (!initialized || cachedCell != cell) {
+        for (int dx = 0; dx <= 1; ++dx) {
+            for (int dy = 0; dy <= 1; ++dy) {
+                for (int dz = 0; dz <= 1; ++dz) {
+                    gradients[dx * 4 + dy * 2 + dz] =
+                        random3(cell + glm::vec3(dx, dy, dz)) * 2.f - glm::vec3(1.f);
+                }
+            }
+        }
+        cachedCell = cell;
+        initialized = true;
+    }
     for (int dx = 0; dx <= 1; ++dx) {
         for (int dy = 0; dy <= 1; ++dy) {
             for (int dz = 0; dz <= 1; ++dz) {
-                surfletSum += surflet3D(p, cell + glm::vec3(dx, dy, dz));
+                surfletSum += surflet3D(p, cell + glm::vec3(dx, dy, dz),
+                                        gradients[dx * 4 + dy * 2 + dz]);
             }
         }
     }

@@ -23,6 +23,7 @@ struct BlockTypeResult {
     BlockTypeResult(const BlockTypeResult&) = delete;
     BlockTypeResult &operator=(const BlockTypeResult&) = delete;
     glm::ivec2 zone;
+    bool zoneComplete = true;
     std::vector<uPtr<Chunk>> chunks;
     std::string error;
 };
@@ -60,11 +61,12 @@ public:
 
 class BlockTypeWorker : public QRunnable {
     glm::ivec2 m_zone;
+    glm::vec2 m_focus;
     OpenGLContext *m_context;
     FilledChunkCollection &m_completed;
 public:
     BlockTypeWorker(glm::ivec2 zone, OpenGLContext *context,
-                    FilledChunkCollection &completed);
+                    FilledChunkCollection &completed, glm::vec2 focus = glm::vec2(0.f));
     void run() override;
 };
 

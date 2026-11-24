@@ -18,13 +18,11 @@ For macOS specifically, I recenter with CGWarpMouseCursorPosition() while keepin
 
 Milestone 2 - Multithreaded Terrain Loading (Kevin Song)
 
-I check the 5 x 5 terrain generation zones around the player each tick, tracking pending and completed zones separately to avoid duplicate work. I use QRunnable jobs on a QThreadPool: BlockTypeWorkers fill each missing zone's sixteen chunks, then VBOWorkers build meshes from snapshots of filled chunks and their neighbors.
+I check the 5 x 5 terrain generation zones around the player each tick, tracking pending and completed zones separately to avoid duplicate work. I use QRunnable jobs on separate QThreadPools for block generation and meshing. BlockTypeWorkers fill each zone's sixteen chunks and publish each finished chunk immediately, with nearby chunks generated first. VBOWorkers then build meshes from snapshots of those chunks and their neighbors.
 
-Workers publish filled Chunk pointers with ownership records to one shared collection, and completed mesh results to a separate shared vector. Each mesh result contains four vectors for opaque vertices, opaque indices, transparent vertices, and transparent indices. Each shared collection has its own mutex, with lock guards protecting every read and write. After scheduling workers, the main thread receives completed chunks, connects their neighbors, schedules meshing, and uploads finished buffers using its OpenGL context. Opaque meshes are drawn before transparent meshes.
+Filled Chunk pointers and completed mesh results go into separate shared collections, each protected by its own mutex. Each mesh result contains four vectors: opaque vertices, opaque indices, transparent vertices, and transparent indices. After scheduling workers, the main thread receives completed chunks, connects their neighbors, schedules meshing, and uploads finished buffers using its OpenGL context. Opaque meshes are drawn before transparent meshes.
 
-My main challenges were preventing loading pauses and keeping meshes correct when blocks or neighbors changed during background work. I limited concurrent workers, prioritized nearby chunks, and capped uploads per frame so input, physics, and rendering remain responsive. Revision checks discard stale meshes after edits, and neighboring meshes are rebuilt when new chunks arrive to remove hidden boundary faces.
-
-Worker tests are in tests/terrain_workers.pro. They check shared chunk pointers, zone generation, opaque and transparent mesh data, boundary faces, snapshot isolation, error reporting, and shutdown.
+My main challenges were loading pauses and meshes becoming outdated during background work. I limited concurrent workers and uploads per frame to keep gameplay responsive. Revision checks reject meshes made stale by edits, and neighboring meshes are rebuilt when new chunks arrive to remove hidden faces. I also cached repeated noise calculations and skipped drawing chunks outside the camera's view.
 
 Belle Hsieh - Caves
 

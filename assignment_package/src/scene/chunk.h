@@ -97,6 +97,7 @@ public:
     glm::ivec2 origin() const { return glm::ivec2(minX, minZ); }
     // build mesh data from isolated snapshots without an opengl context
     MeshData buildMeshData() const;
+    bool intersectsFrustum(const glm::mat4 &viewProjection) const;
     void createVBOdata() override;
     void bufferVBOdata(const MeshData &mesh);
     BlockType getLocalBlockAt(unsigned int x, unsigned int y, unsigned int z) const;

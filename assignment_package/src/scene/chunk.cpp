@@ -1,5 +1,5 @@
 #include "chunk.h"
-#include "AtlasLayout.h"
+#include "atlaslayout.h"
 #include <cassert>
 #include <algorithm>
 #include <array>
@@ -39,9 +39,10 @@ bool isTransparent(BlockType type) {
 
 bool shouldEmitFace(BlockType block, BlockType adjacent) {
     if (adjacent == EMPTY) return true;
-    if (!isTransparent(adjacent)) return false;
-    // Solid faces next to water/ice are needed so they show through it
-    // Water-water and ice-ice internal faces should not be drawn
+    if (!isTransparent(adjacent) && adjacent != LAVA) return false;
+    // Solid faces next to water/ice/lava are needed so they show through
+    // transparent blocks or from inside liquids, while internal faces
+    // between identical fluid/transparent blocks stay culled.
     return block != adjacent;
 }
 
@@ -72,7 +73,6 @@ Chunk::Chunk(OpenGLContext *context, int x, int z)
     m_neighbors{{XPOS, nullptr}, {XNEG, nullptr},
                 {ZPOS, nullptr}, {ZNEG, nullptr}} {
     std::fill_n(m_blocks.begin(), 65536, EMPTY);
-    indexCounts[INDEX] = 0;
 }
 
 BlockType Chunk::getAdjacentBlockAt(int x, int y, int z) const {
@@ -153,6 +153,25 @@ Chunk::MeshData Chunk::buildMeshData() const {
     }
 
     return mesh;
+}
+
+bool Chunk::intersectsFrustum(const glm::mat4 &viewProjection) const {
+    std::array<bool, 6> outside{{true, true, true, true, true, true}};
+    for (int x : {minX, minX + 16}) {
+        for (int y : {0, 256}) {
+            for (int z : {minZ, minZ + 16}) {
+                const glm::vec4 clip = viewProjection * glm::vec4(x, y, z, 1.f);
+                outside[0] = outside[0] && clip.x < -clip.w;
+                outside[1] = outside[1] && clip.x > clip.w;
+                outside[2] = outside[2] && clip.y < -clip.w;
+                outside[3] = outside[3] && clip.y > clip.w;
+                outside[4] = outside[4] && clip.z < -clip.w;
+                outside[5] = outside[5] && clip.z > clip.w;
+            }
+        }
+    }
+    // reject only when every corner lies outside the same clipping plane
+    return std::none_of(outside.begin(), outside.end(), [](bool value) { return value; });
 }
 
 void Chunk::createVBOdata() {
@@ -246,6 +265,7 @@ void Chunk::setLocalBlockAt(unsigned int x, unsigned int y, unsigned int z, Bloc
     unsigned int idx = x + 16 * y + 16 * 256 * z;
     assert(idx < m_blocks.size());   // Optimized away when compiled in release mode
     m_blocks[idx] = t;
+    ++m_revision;
 }
 
 const static std::unordered_map<Direction, Direction, EnumHash> oppositeDirection{{XPOS, XNEG}, {XNEG, XPOS}, {YPOS, YNEG}, {YNEG, YPOS}, {ZPOS, ZNEG}, {ZNEG, ZPOS}};

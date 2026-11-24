@@ -24,7 +24,6 @@ private:
     WorldAxes m_worldAxes; // A wireframe representation of the world axes. It is hard-coded to sit centered at (32, 128, 32).
     ShaderProgram m_progLambert;// A shader program that uses lambertian reflection
     ShaderProgram m_progFlat;// A shader program that uses "flat" reflection (no shadowing at all)
-    ShaderProgram m_progInstanced;// A shader program that is designed to be compatible with instanced rendering
     ShaderProgram m_progPostProcess; // Draws the rendered scene onto a screen quad, tinted when submerged
 
     FrameBuffer m_frameBuffer; // The scene is rendered here first then post-processed onto the screen

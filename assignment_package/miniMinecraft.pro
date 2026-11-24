@@ -10,7 +10,6 @@ win32 {
     LIBS += -lglu32
 }
 CONFIG += warn_on
-CONFIG += debug
 
 INCLUDEPATH += include
 

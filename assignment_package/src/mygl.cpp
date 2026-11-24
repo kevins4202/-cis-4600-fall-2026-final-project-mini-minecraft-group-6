@@ -19,7 +19,7 @@
 MyGL::MyGL(QWidget *parent)
     : OpenGLContext(parent),
       m_worldAxes(this),
-      m_progLambert(this), m_progFlat(this), m_progInstanced(this),
+      m_progLambert(this), m_progFlat(this),
       m_blockAtlas(this),
       m_progPostProcess(this),
       m_frameBuffer(this, 1, 1, 1), m_screenQuad(this),
@@ -105,7 +105,6 @@ void MyGL::initializeGL()
     m_textureClock.start();
     // Create and set up the flat lighting shader
     m_progFlat.create(":/glsl/flat.vert.glsl", ":/glsl/flat.frag.glsl");
-    m_progInstanced.create(":/glsl/instanced.vert.glsl", ":/glsl/lambert.frag.glsl");
     // Post-process shader for the underwater / lava overlay
     m_progPostProcess.create(":/glsl/passthrough.vert.glsl", ":/glsl/postprocess.frag.glsl");
     m_screenQuad.createVBOdata();
@@ -128,7 +127,6 @@ void MyGL::resizeGL(int w, int h) {
 
     m_progLambert.setUnifMat4("u_ViewProj", viewproj);
     m_progFlat.setUnifMat4("u_ViewProj", viewproj);
-    m_progInstanced.setUnifMat4("u_ViewProj", viewproj);
 
     // Framebuffer works in device pixels
     m_frameBuffer.resize(static_cast<unsigned int>(w), static_cast<unsigned int>(h),
@@ -187,7 +185,6 @@ void MyGL::paintGL() {
     glm::mat4 viewproj = m_player.mcr_camera.getViewProj();
     m_progLambert.setUnifMat4("u_ViewProj", viewproj);
     m_progFlat.setUnifMat4("u_ViewProj", viewproj);
-    m_progInstanced.setUnifMat4("u_ViewProj", viewproj);
 
     renderTerrain();
 
@@ -233,16 +230,18 @@ void MyGL::renderTerrain() {
     m_progLambert.setTerrainTextureUnit(0);
     m_progLambert.setTerrainTime(m_textureClock.elapsed() / 1000.f);
 
-    auto drawPass = [&](bool transparent) {
-        for (int x = zoneX - radius; x < zoneX + radius + Terrain::ZONE_SIZE;
-             x += Terrain::CHUNK_SIZE) {
-            for (int z = zoneZ - radius; z < zoneZ + radius + Terrain::ZONE_SIZE;
-                 z += Terrain::CHUNK_SIZE) {
-                if (m_terrain.hasChunkAt(x, z)) {
-                    m_progLambert.drawChunkPass(*m_terrain.getChunkAt(x, z), transparent);
-                }
-            }
+    const glm::mat4 viewProjection = m_player.mcr_camera.getViewProj();
+    std::vector<Chunk*> visible;
+    visible.reserve(144);
+    for (int x = zoneX - radius; x < zoneX + radius + Terrain::ZONE_SIZE; x += Terrain::CHUNK_SIZE) {
+        for (int z = zoneZ - radius; z < zoneZ + radius + Terrain::ZONE_SIZE; z += Terrain::CHUNK_SIZE) {
+            if (!m_terrain.hasChunkAt(x, z)) continue;
+            Chunk *chunk = m_terrain.getChunkAt(x, z).get();
+            if (chunk->intersectsFrustum(viewProjection)) visible.push_back(chunk);
         }
+    }
+    const auto drawPass = [&](bool transparent) {
+        for (Chunk *chunk : visible) m_progLambert.drawChunkPass(*chunk, transparent);
     };
 
     glDepthMask(GL_TRUE);

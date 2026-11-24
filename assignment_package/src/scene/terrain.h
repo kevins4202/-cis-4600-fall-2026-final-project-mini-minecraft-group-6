@@ -21,6 +21,8 @@ int grasslandHeight(int x, int z);
 float biomeBlend(int x, int z);
 // 3D Perlin noise sampled at a world-space block
 float caveNoise(int x, int y, int z);
+// Carve threshold at height y (0 underground, tapering stricter above y = 128)
+float caveThreshold(int y);
 
 // The container class for all of the Chunks in the game.
 // Ultimately, while Terrain will always store all Chunks,
@@ -53,7 +55,8 @@ private:
   // workers only share these mutex-protected queues with the main thread
   FilledChunkCollection m_completedBlocks;
   VBOResultCollection m_completedMeshes;
-  QThreadPool m_workerPool;
+  QThreadPool m_blockPool;
+  QThreadPool m_meshPool;
 
   void linkChunkNeighbors(Chunk &chunk, int x, int z);
   void markChunkAndNeighborsDirty(int x, int z);
@@ -71,10 +74,13 @@ public:
   static constexpr int ZONE_SIZE = 64;
   static constexpr int RENDER_ZONE_RADIUS = 1;
   static constexpr int GENERATION_ZONE_RADIUS = 2;
-  // carve caves below the surface and flood the lowest cavities with lava
+  // carve caves underground and allow occasional entrances up into hills/mountains
   static constexpr int CAVE_MIN_Y = 1;
-  static constexpr int CAVE_MAX_Y = 128;
+  static constexpr int UNDERGROUND_CAVE_MAX_Y = 128;
+  static constexpr int CAVE_MAX_Y = 180;
+  static constexpr int WATER_LEVEL = 138;
   static constexpr int LAVA_LEVEL = 25;
+  static constexpr float SURFACE_CAVE_THRESHOLD = -0.30f;
 
   Terrain(OpenGLContext *context);
   ~Terrain();

@@ -13,13 +13,16 @@
 #include <limits>
 
 Terrain::Terrain(OpenGLContext *context) : m_chunks(), mp_context(context) {
-  m_workerPool.setMaxThreadCount(std::max(2, std::min(4, QThread::idealThreadCount() - 1)));
+  m_blockPool.setMaxThreadCount(2);
+  m_meshPool.setMaxThreadCount(2);
 }
 
 Terrain::~Terrain() {
   // finish workers before destroying the completion queues they reference
-  m_workerPool.clear();
-  m_workerPool.waitForDone();
+  m_blockPool.clear();
+  m_meshPool.clear();
+  m_blockPool.waitForDone();
+  m_meshPool.waitForDone();
 }
 
 int64_t toKey(int x, int z) {
@@ -59,6 +62,15 @@ float biomeBlend(int x, int z) {
 float caveNoise(int x, int y, int z) {
   glm::vec3 p = (glm::vec3(x, y, z) + glm::vec3(0.5f)) / glm::vec3(24.f, 16.f, 24.f);
   return perlinNoise3D(p);
+}
+
+float caveThreshold(int y) {
+  if (y <= Terrain::UNDERGROUND_CAVE_MAX_Y) {
+    return 0.f;
+  }
+  const float fade = glm::clamp(
+      (y - static_cast<float>(Terrain::UNDERGROUND_CAVE_MAX_Y)) / 16.f, 0.f, 1.f);
+  return glm::mix(0.f, Terrain::SURFACE_CAVE_THRESHOLD, fade);
 }
 
 // Surround calls to this with try-catch if you don't know whether
@@ -165,12 +177,12 @@ void Terrain::publishGeneratedZone() {
   std::vector<Chunk*> filledChunks;
   if (!m_completedBlocks.tryPop(result, filledChunks)) return;
   const int64_t zoneKey = toKey(result.zone.x, result.zone.y);
-  m_generatingZones.erase(zoneKey);
+  if (result.zoneComplete) m_generatingZones.erase(zoneKey);
   if (!result.error.empty()) {
     qWarning("terrain block generation failed: %s", result.error.c_str());
     return;
   }
-  // adopt the complete zone before connecting neighbors or scheduling its meshes
+  // publish finished chunks without waiting for the rest of their zone
   for (auto &chunk : result.chunks) {
     const glm::ivec2 origin = chunk->origin();
     if (!hasChunkAt(origin.x, origin.y)) {
@@ -182,7 +194,7 @@ void Terrain::publishGeneratedZone() {
     linkChunkNeighbors(*getChunkAt(origin.x, origin.y), origin.x, origin.y);
     markChunkAndNeighborsDirty(origin.x, origin.y);
   }
-  m_generatedTerrain.insert(zoneKey);
+  if (result.zoneComplete) m_generatedTerrain.insert(zoneKey);
   for (Chunk *chunk : filledChunks) {
     if (m_meshingChunks.size() >= 8) break;
     const glm::ivec2 origin = chunk->origin();
@@ -235,7 +247,7 @@ void Terrain::queueVBOWorker(glm::ivec2 origin) {
   const int64_t key = toKey(origin.x, origin.y);
   m_meshingChunks.insert(key);
   m_dirtyChunks.erase(key);
-  m_workerPool.start(new VBOWorker(origin, std::move(snapshots), std::move(versions), m_completedMeshes), 1);
+  m_meshPool.start(new VBOWorker(origin, std::move(snapshots), std::move(versions), m_completedMeshes), 1);
 }
 
 void Terrain::expandTerrain(const glm::vec3 &playerPosition) {
@@ -254,10 +266,10 @@ void Terrain::expandTerrain(const glm::vec3 &playerPosition) {
       const int64_t key = toKey(zone.x, zone.y);
       if (m_generatedTerrain.count(key) == 0) {
         if (m_generatingZones.count(key) == 0) missingZones.push_back(zone);
-        continue;
       }
       for (int x = zone.x; x < zone.x + ZONE_SIZE; x += CHUNK_SIZE) {
         for (int z = zone.y; z < zone.y + ZONE_SIZE; z += CHUNK_SIZE) {
+          if (!hasChunkAt(x, z)) continue;
           const int64_t chunkKey = toKey(x, z);
           if (m_meshingChunks.count(chunkKey) == 0 &&
               (getChunkAt(x, z)->elemCount(INDEX) < 0 || m_dirtyChunks.count(chunkKey) != 0)) {
@@ -268,7 +280,13 @@ void Terrain::expandTerrain(const glm::vec3 &playerPosition) {
     }
   }
   std::sort(missingZones.begin(), missingZones.end(), [&](glm::ivec2 a, glm::ivec2 b) {
-    return distance(a, ZONE_SIZE) < distance(b, ZONE_SIZE);
+    const auto edgeDistance = [&playerPosition](glm::ivec2 zone) {
+      const glm::vec2 center = glm::vec2(zone) + glm::vec2(ZONE_SIZE * .5f);
+      const glm::vec2 delta = glm::max(glm::abs(glm::vec2(playerPosition.x, playerPosition.z) - center)
+                                      - glm::vec2(ZONE_SIZE * .5f), glm::vec2(0.f));
+      return glm::dot(delta, delta);
+    };
+    return edgeDistance(a) < edgeDistance(b);
   });
   std::sort(meshes.begin(), meshes.end(), [&](glm::ivec2 a, glm::ivec2 b) {
     return distance(a, CHUNK_SIZE) < distance(b, CHUNK_SIZE);
@@ -276,15 +294,18 @@ void Terrain::expandTerrain(const glm::vec3 &playerPosition) {
   // queue missing zones while bounding snapshot-heavy mesh jobs
   constexpr size_t maxMeshJobs = 8;
   for (const glm::ivec2 &zone : missingZones) {
+    // keep long generation jobs out of the queue so movement can change priorities
+    if (m_generatingZones.size() >= 2) break;
     m_generatingZones.insert(toKey(zone.x, zone.y));
-    m_workerPool.start(new BlockTypeWorker(zone, mp_context, m_completedBlocks));
+    m_blockPool.start(new BlockTypeWorker(zone, mp_context, m_completedBlocks,
+                                         glm::vec2(playerPosition.x, playerPosition.z)));
   }
   for (const glm::ivec2 &origin : meshes) {
     if (m_meshingChunks.size() >= maxMeshJobs) break;
     queueVBOWorker(origin);
   }
   // consume shared completions after scheduling this tick's worker jobs
-  publishGeneratedZone();
+  for (int i = 0; i < 4; ++i) publishGeneratedZone();
   uploadCompletedMeshes();
 }
 
@@ -332,8 +353,8 @@ void fillColumn(Chunk &chunk, int localX, int localZ, int x, int z) {
   int h = static_cast<int>(glm::mix(float(grasslandHeight(x, z)), float(mountainHeight(x, z)), t));
   h = glm::clamp(h, 129, 255);
   setBlock(0, BEDROCK);
-  for (int y = Terrain::CAVE_MIN_Y; y <= Terrain::CAVE_MAX_Y; ++y) {
-    if (caveNoise(x, y, z) < 0.f) {
+  for (int y = Terrain::CAVE_MIN_Y; y <= Terrain::UNDERGROUND_CAVE_MAX_Y; ++y) {
+    if (caveNoise(x, y, z) < caveThreshold(y)) {
       setBlock(y, y < Terrain::LAVA_LEVEL ? LAVA : EMPTY);
     } else {
       setBlock(y, STONE);
@@ -350,10 +371,17 @@ void fillColumn(Chunk &chunk, int localX, int localZ, int x, int z) {
     }
     setBlock(h, h > 200 ? SNOW : STONE);
   }
-  for (int y = 129; y <= 138; ++y) {
-    if (chunk.getLocalBlockAt(localX, y, localZ) == EMPTY) {
-      setBlock(y, WATER);
+  // Carve occasional cave entrances through dry terrain above water level
+  if (h > Terrain::WATER_LEVEL) {
+    const int maxCarveY = std::min(h, Terrain::CAVE_MAX_Y);
+    for (int y = Terrain::UNDERGROUND_CAVE_MAX_Y + 1; y <= maxCarveY; ++y) {
+      if (caveNoise(x, y, z) < caveThreshold(y)) {
+        setBlock(y, EMPTY);
+      }
     }
+  }
+  for (int y = h + 1; y <= Terrain::WATER_LEVEL; ++y) {
+    setBlock(y, WATER);
   }
 }
 }

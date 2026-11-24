@@ -42,27 +42,40 @@ bool VBOResultCollection::tryPop(VBOResult &result) {
 }
 
 BlockTypeWorker::BlockTypeWorker(glm::ivec2 zone, OpenGLContext *context,
-                                 FilledChunkCollection &completed)
-    : m_zone(zone), m_context(context), m_completed(completed) {}
+                                 FilledChunkCollection &completed, glm::vec2 focus)
+    : m_zone(zone), m_focus(focus), m_context(context), m_completed(completed) {}
 
 void BlockTypeWorker::run() {
-    BlockTypeResult result;
-    result.zone = m_zone;
     try {
-        result.chunks.reserve(16);
+        std::vector<glm::ivec2> origins;
         for (int x = m_zone.x; x < m_zone.x + Terrain::ZONE_SIZE; x += Terrain::CHUNK_SIZE) {
             for (int z = m_zone.y; z < m_zone.y + Terrain::ZONE_SIZE; z += Terrain::CHUNK_SIZE) {
-                // the context pointer is only used later by the main thread
-                auto chunk = mkU<Chunk>(m_context, x, z);
-                Terrain::fillChunkBlocks(*chunk, x, z);
-                result.chunks.push_back(std::move(chunk));
+                origins.emplace_back(x, z);
             }
         }
+        const auto distance = [this](glm::ivec2 origin) {
+            const glm::vec2 delta = glm::vec2(origin) + glm::vec2(Terrain::CHUNK_SIZE * .5f) - m_focus;
+            return glm::dot(delta, delta);
+        };
+        std::sort(origins.begin(), origins.end(), [&](glm::ivec2 a, glm::ivec2 b) {
+            return distance(a) < distance(b);
+        });
+        for (size_t i = 0; i < origins.size(); ++i) {
+            const glm::ivec2 origin = origins[i];
+            auto chunk = mkU<Chunk>(m_context, origin.x, origin.y);
+            Terrain::fillChunkBlocks(*chunk, origin.x, origin.y);
+            BlockTypeResult result;
+            result.zone = m_zone;
+            result.zoneComplete = i + 1 == origins.size();
+            result.chunks.push_back(std::move(chunk));
+            m_completed.push(std::move(result));
+        }
     } catch (const std::exception &error) {
+        BlockTypeResult result;
+        result.zone = m_zone;
         result.error = error.what();
-        result.chunks.clear();
+        m_completed.push(std::move(result));
     }
-    m_completed.push(std::move(result));
 }
 
 VBOWorker::VBOWorker(glm::ivec2 origin, std::vector<ChunkSnapshot> snapshots,
