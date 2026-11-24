@@ -54,6 +54,7 @@ AtlasLayout::Tile tileForFace(BlockType block, const FaceData &face) {
         return AtlasLayout::GRASS_SIDE;
     case DIRT: return AtlasLayout::DIRT;
     case STONE: return AtlasLayout::STONE;
+    case BEDROCK: return AtlasLayout::BEDROCK;
     case SNOW: return AtlasLayout::SNOW;
     case WATER: return AtlasLayout::WATER;
     case LAVA: return AtlasLayout::LAVA;

@@ -21,6 +21,21 @@ int main(int argc, char **argv) {
         require(!outside.intersectsFrustum(view), "offscreen chunk was not culled");
         Chunk negative(nullptr, -16, -16);
         require(negative.intersectsFrustum(view), "negative-coordinate chunk was culled");
+        {
+            Terrain floor(nullptr);
+            floor.instantiateChunkAt(0, 0);
+            floor.setGlobalBlockAt(1, 0, 1, BEDROCK);
+            floor.setGlobalBlockAt(1, 1, 1, STONE);
+            RayHit hit;
+            require(floor.gridMarch(glm::vec3(1.5f, 3.5f, 1.5f), glm::vec3(0, -3, 0), hit), "stone above bedrock was not targeted");
+            require(hit.block.y == 1 && floor.getGlobalBlockAt(hit.block.x, hit.block.y, hit.block.z) == STONE,
+                    "targeting skipped stone and selected bedrock");
+            floor.setGlobalBlockAt(hit.block.x, hit.block.y, hit.block.z, EMPTY);
+            require(floor.gridMarch(glm::vec3(1.5f, 3.5f, 1.5f), glm::vec3(0, -3, 0), hit) && hit.block.y == 0,
+                    "removing stone did not expose bedrock");
+            const auto bedrockMesh = floor.getChunkAt(0, 0)->buildMeshData();
+            require(int(bedrockMesh.opaqueVertices[3].y * 16.f) == 14, "bedrock still uses the stone texture row");
+        }
         FilledChunkCollection blocks;
         QThreadPool pool;
         pool.setMaxThreadCount(2);
