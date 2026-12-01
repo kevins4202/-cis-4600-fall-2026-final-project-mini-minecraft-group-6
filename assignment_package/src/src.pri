@@ -2,6 +2,7 @@ INCLUDEPATH += $$PWD
 DEPENDPATH += $$PWD
 
 SOURCES += \
+    $$PWD/inventorywidget.cpp \
     $$PWD/main.cpp \
     $$PWD/mainwindow.cpp \
     $$PWD/mygl.cpp \
@@ -13,6 +14,7 @@ SOURCES += \
     $$PWD/openglcontext.cpp \
     $$PWD/scene/terrain.cpp \
     $$PWD/scene/worldaxes.cpp \
+    $$PWD/scene/blockoutline.cpp \
     $$PWD/scene/entity.cpp \
     $$PWD/scene/player.cpp \
     $$PWD/scene/camera.cpp \
@@ -24,6 +26,8 @@ SOURCES += \
     $$PWD/framebuffer.cpp
 
 HEADERS += \
+    $$PWD/inventory.h \
+    $$PWD/inventorywidget.h \
     $$PWD/crosshair.h \
     $$PWD/mainwindow.h \
     $$PWD/mygl.h \
@@ -36,6 +40,7 @@ HEADERS += \
     $$PWD/openglcontext.h \
     $$PWD/scene/terrain.h \
     $$PWD/scene/worldaxes.h \
+    $$PWD/scene/blockoutline.h \
     $$PWD/smartpointerhelp.h \
     $$PWD/glm_includes.h \
     $$PWD/scene/entity.h \

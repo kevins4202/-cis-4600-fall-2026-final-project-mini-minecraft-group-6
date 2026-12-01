@@ -4,6 +4,7 @@
 #include "openglcontext.h"
 #include "shaderprogram.h"
 #include "scene/worldaxes.h"
+#include "scene/blockoutline.h"
 #include "scene/camera.h"
 #include "scene/terrain.h"
 #include "scene/player.h"
@@ -11,6 +12,7 @@
 #include <QElapsedTimer>
 #include "scene/quad.h"
 #include "framebuffer.h"
+#include "inventorywidget.h"
 
 #include <QOpenGLVertexArrayObject>
 #include <QOpenGLShaderProgram>
@@ -22,6 +24,9 @@ class MyGL : public OpenGLContext
     Q_OBJECT
 private:
     WorldAxes m_worldAxes; // A wireframe representation of the world axes. It is hard-coded to sit centered at (32, 128, 32).
+    BlockOutline m_blockOutline;
+    bool targetBlockForOutline(RayHit &hit) const;
+    void renderBlockOutline();
     ShaderProgram m_progLambert;// A shader program that uses lambertian reflection
     ShaderProgram m_progFlat;// A shader program that uses "flat" reflection (no shadowing at all)
     ShaderProgram m_progPostProcess; // Draws the rendered scene onto a screen quad, tinted when submerged
@@ -31,7 +36,10 @@ private:
 
     Texture m_blockAtlas;
     QElapsedTimer m_textureClock;
-    BlockType m_selectedBlock = STONE;
+    Inventory m_inventory;
+    InventoryWidget *m_inventoryWidget = nullptr;
+    void setInventoryOpen(bool open);
+    int m_hotbarWheelDelta = 0;
 
     GLuint vao; // A handle for our vertex array object. This will store the VBOs created in our geometry classes.
                 // Don't worry too much about this. Just know it is necessary in order to render geometry.
@@ -89,6 +97,7 @@ protected:
     // Automatically invoked when the user
     // presses a mouse button
     void mousePressEvent(QMouseEvent *e) override;
+    void wheelEvent(QWheelEvent *e) override;
 
     // halt mouse movement attempt
     void focusInEvent(QFocusEvent *event) override;

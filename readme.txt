@@ -41,3 +41,58 @@ I adapted the texture-loading code from Homework 5 to load the texture atlas usi
 I extended the interleaved vertex data with UV coordinates, an animation flag, and the width of the animation strip, then updated ShaderProgram to read these attributes with the correct stride and offsets. I passed elapsed time to the fragment shader and used it to continuously scroll water and lava UVs across their repeated texture strips. The offsets wrap within those strips, while other block textures remain stationary. Texture colors are shaded using Lambert lighting, with the texture’s alpha preserved. For transparency, I enabled alpha blending and integrated the texture data with the separate opaque and transparent meshes, drawing opaque blocks before water and ice. I also updated face generation so opaque surfaces next to transparent blocks remain visible through them, while internal faces between adjacent water blocks are omitted.
 
 My main challenges were keeping the vertex layout consistent between the CPU and shaders, handling the atlas’s flipped Y coordinates, and making transparency work without hiding the terrain beneath water.
+
+Milestone 3 - Inventory GUI and Block Collection (Kevin Song)
+
+A Minecraft-style nine-slot hotbar stays visible at the bottom of the screen, showing
+textured block cubes, item counts, and a raised border around the selected slot.
+Press I to open three rows of storage (27 slots) above the hotbar. Click a
+stack, then a destination slot to move it, merge matching stacks, or swap
+unlike stacks. Right-click cancels a pending move; closing inventory also
+cancels without removing any items. Grass, dirt, stone, snow, and ice are supported. Keys 1-9 directly select a slot and the scroll wheel cycles slots
+in either direction, wrapping at the ends, without opening inventory. Slots
+1-5 start with the five supported block types; slots 6-9 start empty and can
+hold stacks moved from elsewhere in the inventory. Empty slots cannot place blocks. The selected block's name appears above the row. I or Esc returns
+to gameplay. Esc still quits when the inventory is closed.
+
+Each supported block starts with 16 items. Stacks hold up to 64 blocks.
+Collection tops up existing stacks, then fills empty hotbar and storage slots.
+If inventory is full, breaking is refused so blocks are not lost. Left-clicking a breakable solid block
+removes it and adds one of that exact type. Right-clicking places the selected
+block only when the selected hotbar stack has items. Blocks in storage must
+be moved into the hotbar before placement. One item is deducted only after placement
+passes the existing ray, loaded-chunk, occupancy, and player-overlap checks and
+the terrain edit succeeds. Bedrock cannot be collected; water and lava remain
+outside this solid-block inventory. Counts are session-only and are not saved.
+
+Inventory owns the supported block list, counts, and selection. InventoryWidget
+uses Qt painting and icons cropped from the existing texture atlas, so the UI
+needs no new OpenGL shader or vertex layout. MyGL connects input and terrain
+edits to the inventory. Opening the panel clears held keys and mouse deltas,
+pauses player physics, reveals the cursor, and hides the crosshair. The overlay
+captures mouse events across the whole game view to prevent accidental world
+edits. Closing it restores camera control without changing flight mode. Terrain
+streaming and rendering continue while the panel is open.
+
+Verification targets: tests/inventory.pro checks inventory accounting, invalid
+types, and GUI slot clicks. tests/inventory_world.pro exercises the actual MyGL
+break/place and keyboard handlers, including empty inventory, missed rays,
+player overlap, bedrock, and menu input blocking. The latter uses Clang/GCC's
+-fno-access-control only in the test build to inspect private state without
+adding test hooks to the production API. Build either with qmake and make in a
+separate build directory. The GUI-only test supports QT_QPA_PLATFORM=offscreen;
+the world test requires an OpenGL 3.2 core context.
+
+
+Target Block Outline (Kevin Song)
+
+The block under the crosshair is outlined with a dark wireframe when it is
+within the existing three-block interaction reach. The outline uses the same
+Player::getTargetBlock ray as block breaking and placement and is hidden while
+inventory is open, when nothing is in reach, and for unloaded chunks. Bedrock
+can be targeted but remains unbreakable. Water and lava are skipped by the
+existing interaction ray. A reusable GL_LINES cube is uploaded once and
+translated to the target block each frame. Its edges extend 0.002 blocks beyond
+the faces to avoid flickering. It uses the existing flat-color shader, retains
+depth testing so terrain occludes it, and renders into the scene framebuffer
+before the liquid post-process pass.

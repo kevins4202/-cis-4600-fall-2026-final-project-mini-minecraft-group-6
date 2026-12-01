@@ -12,13 +12,14 @@
 #include <QKeyEvent>
 #include <QDateTime>
 #include <QFocusEvent>
+#include <QWheelEvent>
 
 #include "crosshair.h"
 
 
 MyGL::MyGL(QWidget *parent)
     : OpenGLContext(parent),
-      m_worldAxes(this),
+      m_worldAxes(this), m_blockOutline(this),
       m_progLambert(this), m_progFlat(this),
       m_blockAtlas(this),
       m_progPostProcess(this),
@@ -45,6 +46,10 @@ MyGL::MyGL(QWidget *parent)
     m_crosshair->setGeometry(rect());
     m_crosshair->show();
     m_crosshair->raise();
+
+    m_inventoryWidget = new InventoryWidget(m_inventory, this);
+    m_inventoryWidget->setGeometry(rect());
+    m_inventoryWidget->show();
 }
 
 MyGL::~MyGL() {
@@ -56,7 +61,7 @@ MyGL::~MyGL() {
 
 void MyGL::moveMouseToCenter()
 {
-    if (!hasFocus() || !isActiveWindow()) return;
+    if (m_inventoryWidget->isOpen() || !hasFocus() || !isActiveWindow()) return;
 
     const QPoint target =
         mapToGlobal(QPoint(width() / 2, height() / 2));
@@ -96,6 +101,7 @@ void MyGL::initializeGL()
 
     //Create the instance of the world axes
     m_worldAxes.createVBOdata();
+    m_blockOutline.createVBOdata();
 
     // Create and set up the diffuse shader
     m_progLambert.create(":/glsl/lambert.vert.glsl", ":/glsl/lambert.frag.glsl");
@@ -138,6 +144,7 @@ void MyGL::resizeGL(int w, int h) {
     if (m_crosshair) {
         m_crosshair->setGeometry(rect());
     }
+    if (m_inventoryWidget) m_inventoryWidget->setGeometry(rect());
 }
 
 
@@ -150,7 +157,7 @@ void MyGL::tick() {
     float dT = (currentTime - m_previousTime) / 1000.f;
     m_previousTime = currentTime;
 
-    m_player.tick(dT, m_inputs);
+    if (!m_inventoryWidget->isOpen()) m_player.tick(dT, m_inputs);
 
     if(isValid()) {
         makeCurrent();
@@ -187,6 +194,7 @@ void MyGL::paintGL() {
     m_progFlat.setUnifMat4("u_ViewProj", viewproj);
 
     renderTerrain();
+    renderBlockOutline();
 
     glDisable(GL_DEPTH_TEST);
     m_progFlat.setUnifMat4("u_Model", glm::mat4());
@@ -215,6 +223,25 @@ void MyGL::paintGL() {
     glDisable(GL_DEPTH_TEST);
     m_progPostProcess.draw(m_screenQuad);
     glEnable(GL_DEPTH_TEST);
+}
+
+bool MyGL::targetBlockForOutline(RayHit &hit) const {
+    if (m_inventoryWidget->isOpen() || !m_player.getTargetBlock(hit)) return false;
+    // The collision ray treats missing chunks as solid; never outline those.
+    if (hit.block.y < 0 || hit.block.y >= 256 ||
+        !m_terrain.hasChunkAt(hit.block.x, hit.block.z)) return false;
+    const BlockType type = m_terrain.getGlobalBlockAt(hit.block.x, hit.block.y, hit.block.z);
+    return type != EMPTY && !isLiquid(type);
+}
+
+void MyGL::renderBlockOutline() {
+    RayHit hit;
+    if (!targetBlockForOutline(hit)) return;
+    m_progFlat.setUnifMat4("u_Model", glm::translate(glm::mat4(1.f), glm::vec3(hit.block)));
+    // Keep terrain occlusion, without adding the wireframe to the depth buffer.
+    glDepthMask(GL_FALSE);
+    m_progFlat.draw(m_blockOutline);
+    glDepthMask(GL_TRUE);
 }
 
 // draw the surrounding 3 x 3 zones
@@ -253,8 +280,41 @@ void MyGL::renderTerrain() {
 }
 
 
+void MyGL::setInventoryOpen(bool open) {
+    // Clear held movement and accumulated mouse deltas without changing flight mode.
+    const bool flightMode = m_inputs.flightMode;
+    m_inputs = InputBundle();
+    m_inputs.flightMode = flightMode;
+    m_hotbarWheelDelta = 0;
+    m_inventoryWidget->setOpen(open);
+    m_crosshair->setVisible(!open);
+    setCursor(open ? Qt::ArrowCursor : Qt::BlankCursor);
+    if (!open) {
+        setFocus();
+        moveMouseToCenter();
+    }
+}
+
 void MyGL::keyPressEvent(QKeyEvent *e) {
     if (e->isAutoRepeat()) return;
+
+    if (e->key() == Qt::Key_I) {
+        setInventoryOpen(!m_inventoryWidget->isOpen());
+        e->accept();
+        return;
+    }
+    if (e->key() >= Qt::Key_1 && e->key() <= Qt::Key_9) {
+        m_inventory.selectSlot(e->key() - Qt::Key_1);
+        m_hotbarWheelDelta = 0;
+        m_inventoryWidget->update();
+        e->accept();
+        return;
+    }
+    if (m_inventoryWidget->isOpen()) {
+        if (e->key() == Qt::Key_Escape) setInventoryOpen(false);
+        e->accept();
+        return;
+    }
 
     if (e->key() == Qt::Key_Escape) {
         QApplication::quit();
@@ -280,9 +340,7 @@ void MyGL::keyPressEvent(QKeyEvent *e) {
 void MyGL::keyReleaseEvent(QKeyEvent *e) {
     if (e->isAutoRepeat()) return;
 
-    if (e->key() == Qt::Key_Escape) {
-        QApplication::quit();
-    } else if (e->key() == Qt::Key_W) {
+    if (e->key() == Qt::Key_W) {
         m_inputs.wPressed = false;
     } else if (e->key() == Qt::Key_S) {
         m_inputs.sPressed = false;
@@ -301,7 +359,7 @@ void MyGL::keyReleaseEvent(QKeyEvent *e) {
 
 void MyGL::mouseMoveEvent(QMouseEvent *e)
 {
-    if (!hasFocus() || !isActiveWindow()) return;
+    if (m_inventoryWidget->isOpen() || !hasFocus() || !isActiveWindow()) return;
 
     const QPoint center(width() / 2, height() / 2);
 
@@ -318,8 +376,24 @@ void MyGL::mouseMoveEvent(QMouseEvent *e)
     moveMouseToCenter();
 }
 
+void MyGL::wheelEvent(QWheelEvent *e) {
+    if (e->phase() == Qt::ScrollBegin) m_hotbarWheelDelta = 0;
+    // Accumulate small trackpad deltas; one wheel notch is 120 angle units.
+    const int delta = e->angleDelta().y() != 0
+        ? e->angleDelta().y() : e->pixelDelta().y() * 3;
+    m_hotbarWheelDelta += delta;
+    const int steps = m_hotbarWheelDelta / 120;
+    m_hotbarWheelDelta %= 120;
+    if (steps != 0) {
+        m_inventory.cycleSlots(-steps);
+        m_inventoryWidget->update();
+    }
+    e->accept();
+}
+
 void MyGL::mousePressEvent(QMouseEvent *e)
 {
+    if (m_inventoryWidget->isOpen()) { e->accept(); return; }
     if (e->button() != Qt::LeftButton
         && e->button() != Qt::RightButton) {
         return;
@@ -341,14 +415,16 @@ void MyGL::mousePressEvent(QMouseEvent *e)
     }
 
     if (e->button() == Qt::LeftButton) {
-        // Bedrock can't be broken
-        if (m_terrain.getGlobalBlockAt(block.x, block.y, block.z) == BEDROCK) {
+        const BlockType broken = m_terrain.getGlobalBlockAt(block.x, block.y, block.z);
+        // Only inventory-supported solid blocks can be collected.
+        if (!m_inventory.canCollect(broken)) {
             return;
         }
         // Break the block we hit
         m_terrain.setGlobalBlockAt(
             block.x, block.y, block.z, EMPTY
             );
+        m_inventory.collect(broken);
     } else {
         // A ray starting inside a block has no entry face
         if (hit.normal == glm::ivec3(0)) {
@@ -373,9 +449,12 @@ void MyGL::mousePressEvent(QMouseEvent *e)
             return;
         }
 
-        m_terrain.setGlobalBlockAt(target.x, target.y, target.z, STONE);
+        if (m_inventory.selectedCount() == 0) return;
+        m_terrain.setGlobalBlockAt(target.x, target.y, target.z, m_inventory.selected());
+        m_inventory.consumeSelected();
     }
 
+    m_inventoryWidget->update();
     e->accept();
     update();
 }
