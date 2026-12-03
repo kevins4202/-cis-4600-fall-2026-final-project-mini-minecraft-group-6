@@ -13,6 +13,7 @@
 #include "scene/quad.h"
 #include "framebuffer.h"
 #include "inventorywidget.h"
+#include "scene/daynightcycle.h"
 
 #include <QOpenGLVertexArrayObject>
 #include <QOpenGLShaderProgram>
@@ -30,6 +31,11 @@ private:
     ShaderProgram m_progLambert;// A shader program that uses lambertian reflection
     ShaderProgram m_progFlat;// A shader program that uses "flat" reflection (no shadowing at all)
     ShaderProgram m_progPostProcess; // Draws the rendered scene onto a screen quad, tinted when submerged
+
+    ShaderProgram m_progSky;
+    DayNightCycle m_dayNight;
+    QElapsedTimer m_dayClock;
+    void renderSky(const glm::mat4 &viewProjection, const DayNightState &state);
 
     FrameBuffer m_frameBuffer; // The scene is rendered here first then post-processed onto the screen
     Quad m_screenQuad;         // Screen-spanning quad for the post-process pass

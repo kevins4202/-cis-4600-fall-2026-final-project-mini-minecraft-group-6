@@ -22,7 +22,7 @@ MyGL::MyGL(QWidget *parent)
       m_worldAxes(this), m_blockOutline(this),
       m_progLambert(this), m_progFlat(this),
       m_blockAtlas(this),
-      m_progPostProcess(this),
+      m_progPostProcess(this), m_progSky(this),
       m_frameBuffer(this, 1, 1, 1), m_screenQuad(this),
       m_terrain(this), m_player(glm::vec3(80.5f, 150.f, 80.5f), m_terrain)
 {
@@ -32,6 +32,7 @@ MyGL::MyGL(QWidget *parent)
     // Initial dT incorrect which leads to huge -y velocity
     m_previousTime = QDateTime::currentMSecsSinceEpoch();
     m_startTime = m_previousTime;
+    m_dayClock.start();
 
     // Tell the timer to redraw 60 times per second
     m_timer.start(16);
@@ -114,12 +115,14 @@ void MyGL::initializeGL()
     // Post-process shader for the underwater / lava overlay
     m_progPostProcess.create(":/glsl/passthrough.vert.glsl", ":/glsl/postprocess.frag.glsl");
     m_screenQuad.createVBOdata();
+    m_progSky.create(":/glsl/passthrough.vert.glsl", ":/glsl/sky.frag.glsl");
 
 
     m_terrain.CreateTestScene(m_player.mcr_position);
     m_terrain.expandTerrain(m_player.mcr_position);
     m_previousTime = QDateTime::currentMSecsSinceEpoch();
     m_player.rotateOnRightLocal(-60.f);
+    m_dayClock.restart();
 }
 
 
@@ -157,6 +160,7 @@ void MyGL::tick() {
     float dT = (currentTime - m_previousTime) / 1000.f;
     m_previousTime = currentTime;
 
+    m_dayNight.advance(m_dayClock.restart() / 1000.0);
     if (!m_inventoryWidget->isOpen()) m_player.tick(dT, m_inputs);
 
     if(isValid()) {
@@ -192,6 +196,11 @@ void MyGL::paintGL() {
     glm::mat4 viewproj = m_player.mcr_camera.getViewProj();
     m_progLambert.setUnifMat4("u_ViewProj", viewproj);
     m_progFlat.setUnifMat4("u_ViewProj", viewproj);
+    const DayNightState light = m_dayNight.state();
+    renderSky(viewproj, light);
+    m_progLambert.setUnifVec3("u_SunDirection", light.sunDirection);
+    m_progLambert.setUnifVec3("u_SunColor", light.sunColor);
+    m_progLambert.setUnifVec3("u_AmbientColor", light.ambientColor);
 
     renderTerrain();
     renderBlockOutline();
@@ -222,6 +231,21 @@ void MyGL::paintGL() {
 
     glDisable(GL_DEPTH_TEST);
     m_progPostProcess.draw(m_screenQuad);
+    glEnable(GL_DEPTH_TEST);
+}
+
+void MyGL::renderSky(const glm::mat4 &viewProjection, const DayNightState &state) {
+    m_progSky.setUnifMat4("u_InvViewProj", glm::inverse(viewProjection));
+    m_progSky.setUnifVec3("u_Eye", m_player.mcr_camera.mcr_position);
+    m_progSky.setUnifVec3("u_SunDirection", state.sunDirection);
+    m_progSky.setUnifVec3("u_ZenithColor", state.zenithColor);
+    m_progSky.setUnifVec3("u_HorizonColor", state.horizonColor);
+    m_progSky.setUnifFloat("u_Daylight", state.daylight);
+    m_progSky.setUnifFloat("u_Twilight", state.twilight);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    m_progSky.draw(m_screenQuad);
+    glDepthMask(GL_TRUE);
     glEnable(GL_DEPTH_TEST);
 }
 
@@ -316,7 +340,11 @@ void MyGL::keyPressEvent(QKeyEvent *e) {
         return;
     }
 
-    if (e->key() == Qt::Key_Escape) {
+    if (e->key() == Qt::Key_N) {
+        m_dayNight.nextPhase();
+    } else if (e->key() == Qt::Key_P) {
+        m_dayNight.togglePaused();
+    } else if (e->key() == Qt::Key_Escape) {
         QApplication::quit();
     } else if (e->key() == Qt::Key_W) {
         m_inputs.wPressed = true;

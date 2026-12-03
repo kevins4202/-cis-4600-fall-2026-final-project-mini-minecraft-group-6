@@ -7,5 +7,6 @@
         <file>glsl/instanced.vert.glsl</file>
         <file>glsl/passthrough.vert.glsl</file>
         <file>glsl/postprocess.frag.glsl</file>
+        <file>glsl/sky.frag.glsl</file>
     </qresource>
 </RCC>

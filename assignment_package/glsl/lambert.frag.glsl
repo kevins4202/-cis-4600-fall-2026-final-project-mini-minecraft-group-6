@@ -13,6 +13,9 @@
 
 uniform sampler2D u_Texture;
 uniform float u_Time; // Seconds
+uniform vec3 u_SunDirection;
+uniform vec3 u_SunColor;
+uniform vec3 u_AmbientColor;
 
 // These are the interpolated values out of the rasterizer, so you can't know
 // their specific values without knowing the vertices that contributed to them
@@ -43,9 +46,7 @@ void main()
         discard;
     }
 
-    // Just calculate light vector inside of frag shader...
-    vec3 lightDirection = normalize(vec3(0.5, 1.0, 0.75));
-    float diffuse = max(dot(normalize(fs_Nor.xyz), lightDirection), 0.0);
-    float intensity = diffuse + 0.2;
-    out_Col = vec4(texel.rgb * intensity, texel.a);
+    float diffuse = max(dot(normalize(fs_Nor.xyz), normalize(u_SunDirection)), 0.0);
+    vec3 illumination = u_AmbientColor + u_SunColor * diffuse;
+    out_Col = vec4(texel.rgb * illumination, texel.a);
 }

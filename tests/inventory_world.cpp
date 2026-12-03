@@ -46,6 +46,24 @@ int main(int argc, char **argv) {
         QKeyEvent event(type, code, Qt::NoModifier);
         QApplication::sendEvent(&game, &event);
     };
+    game.m_dayNight.setPhase(.08);
+    key(Qt::Key_N);
+    check(game.m_dayNight.phase() == .25, "N jumps to the next major daylight phase");
+    key(Qt::Key_P);
+    game.m_dayClock.start();
+    game.tick();
+    check(game.m_dayNight.paused() && game.m_dayNight.phase() == .25,
+          "P pauses the clock in the actual game tick");
+    key(Qt::Key_N);
+    check(game.m_dayNight.phase() == .5, "Phase stepping works while time is paused");
+    game.setInventoryOpen(true);
+    key(Qt::Key_N);
+    key(Qt::Key_P);
+    check(game.m_dayNight.phase() == .5 && game.m_dayNight.paused(),
+          "Inventory captures demo keys like other gameplay controls");
+    game.setInventoryOpen(false);
+    key(Qt::Key_P);
+    check(!game.m_dayNight.paused(), "P resumes the day/night clock");
     // Camera starts at (80.5,151.5,80.5), looking toward -Z.
     set(78, STONE);
     click(Qt::RightButton);

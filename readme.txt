@@ -96,3 +96,40 @@ translated to the target block each frame. Its edges extend 0.002 blocks beyond
 the faces to avoid flickering. It uses the existing flat-color shader, retains
 depth testing so terrain occludes it, and renders into the scene framebuffer
 before the liquid post-process pass.
+
+
+Milestone 3 - Day and Night Cycle (Kevin Song)
+
+The sky and terrain lighting follow a ten-minute cycle, starting in the morning.
+N jumps to the next major phase (noon, sunset, midnight, sunrise), and P pauses
+or resumes time. Phase stepping also works while paused. The cycle continues
+while inventory is open, but the inventory captures gameplay keys.
+
+DayNightCycle uses a normalized phase and a monotonic elapsed timer independent
+of physics and fluid animation. It derives one sun direction, direct-light
+color, ambient-light color, and sky palette shared by both rendering passes.
+Sunrise and sunset have different palettes, smoothly interpolated between
+explicit time intervals, including the wrap back to sunrise. Direct sunlight
+fades to zero as the sun goes below the horizon; dim blue ambient illumination
+keeps night terrain navigable. Lighting remains directional Lambert lighting
+without shadow maps, so this does not add terrain-cast shadows.
+
+The procedural sky is generated in sky.frag.glsl. It unprojects screen pixels
+through the inverse camera view-projection matrix and subtracts the camera eye
+to recover world-space viewing rays. A horizon/zenith gradient changes over
+time. Orange twilight is concentrated around the sun's horizon direction,
+while the opposite sky stays dusky. The sun moves overhead and sets, and a
+subdued moon appears opposite it at night. This shader is written for this
+project and does not use the Piazza sky example.
+
+MyGL draws the sky into the scene framebuffer before terrain, with depth writes
+disabled, then restores terrain depth testing and writing. The existing liquid
+post-process pass affects the sky and terrain together. ShaderProgram supplies
+default daylight uniforms for existing standalone terrain rendering tools.
+
+Verification: tests/daynight.pro checks clock timing, pausing, phase stepping,
+wrap continuity, below-horizon sunlight, shader linking, and rendered day/night
+brightness. It renders four phase previews, tests the localized dawn glow, moon,
+camera translation, terrain visibility, and water/lava post-processing. The
+existing inventory_world test also checks N/P through the actual game handlers
+and reruns inventory, hotbar, outline, and depth-occlusion checks.

@@ -10,6 +10,9 @@
 
 void ShaderProgram::initializeTerrainShader() {
     useMe();
+    setUnifVec3("u_SunDirection", glm::normalize(glm::vec3(.5f, 1.f, .75f)));
+    setUnifVec3("u_SunColor", glm::vec3(1.f));
+    setUnifVec3("u_AmbientColor", glm::vec3(.2f));
     m_terrainPos = context->glGetAttribLocation(prog, "vs_Pos");
     m_terrainNor = context->glGetAttribLocation(prog, "vs_Nor");
     m_terrainCol = context->glGetAttribLocation(prog, "vs_Col");

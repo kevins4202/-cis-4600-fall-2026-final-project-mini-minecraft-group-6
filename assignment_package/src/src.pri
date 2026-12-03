@@ -41,6 +41,7 @@ HEADERS += \
     $$PWD/scene/terrain.h \
     $$PWD/scene/worldaxes.h \
     $$PWD/scene/blockoutline.h \
+    $$PWD/scene/daynightcycle.h \
     $$PWD/smartpointerhelp.h \
     $$PWD/glm_includes.h \
     $$PWD/scene/entity.h \
