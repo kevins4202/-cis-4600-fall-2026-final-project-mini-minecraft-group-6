@@ -32,7 +32,7 @@ in float vs_Animated;
 in float vs_StripWidth;
 
 out vec4 fs_Nor;            // The array of normals that has been transformed by u_ModelInvTr. This is implicitly passed to the fragment shader.
-out vec4 fs_Col;            // The color of each vertex. This is implicitly passed to the fragment shader.
+out vec4 fs_Col;            // Terrain RGB tint; alpha carries surface emission (0 to 1).
 out vec2 fs_UV;
 
 flat out float fs_Animated; // animation toggle

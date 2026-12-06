@@ -1,6 +1,6 @@
 #pragma once
 
-#include "scene/chunk.h"
+#include "scene/blocktype.h"
 #include <array>
 #include <algorithm>
 #include <utility>
@@ -12,7 +12,8 @@ public:
     static constexpr int STORAGE_ROWS = 3;
     static constexpr int TOTAL_SLOTS = SLOT_COUNT * (STORAGE_ROWS + 1);
     static constexpr int STACK_LIMIT = 64;
-    static constexpr std::array<BlockType, 5> TYPES{{GRASS, DIRT, STONE, SNOW, ICE}};
+    static constexpr std::array<BlockType, 9> TYPES{{GRASS, DIRT, STONE, SNOW, ICE,
+                                                     REDSTONE_WIRE, REDSTONE_LEVER, REDSTONE_LAMP, REDSTONE_TORCH}};
     struct Stack {
         BlockType type = EMPTY;
         int count = 0;
@@ -24,21 +25,28 @@ public:
             for (size_t i = 0; i < TYPES.size(); ++i) m_slots[i] = {TYPES[i], count};
     }
     static int indexOf(BlockType type) {
+        type = inventoryBlockType(type);
         for (size_t i = 0; i < TYPES.size(); ++i)
             if (TYPES[i] == type) return static_cast<int>(i);
         return -1;
     }
     static const char *name(BlockType type) {
+        type = inventoryBlockType(type);
         switch (type) {
         case GRASS: return "Grass";
         case DIRT: return "Dirt";
         case STONE: return "Stone";
         case SNOW: return "Snow";
         case ICE: return "Ice";
+        case REDSTONE_WIRE: return "Redstone dust";
+        case REDSTONE_LEVER: return "Lever";
+        case REDSTONE_TORCH: return "Redstone torch";
+        case REDSTONE_LAMP: return "Redstone lamp";
         default: return "Empty slot";
         }
     }
     int count(BlockType type) const {
+        type = inventoryBlockType(type);
         if (indexOf(type) < 0) return 0;
         int total = 0;
         for (const Stack &stack : m_slots)
@@ -61,6 +69,7 @@ public:
         m_selectedSlot = ((m_selectedSlot + steps % SLOT_COUNT) % SLOT_COUNT + SLOT_COUNT) % SLOT_COUNT;
     }
     bool select(BlockType type) {
+        type = inventoryBlockType(type);
         if (indexOf(type) < 0) return false;
         for (int i = 0; i < SLOT_COUNT; ++i)
             if (m_slots[i].type == type) return selectSlot(i);
@@ -68,6 +77,7 @@ public:
     }
     bool canCollect(BlockType type) const { return collectionSlot(type) >= 0; }
     bool collect(BlockType type) {
+        type = inventoryBlockType(type);
         const int slot = collectionSlot(type);
         if (slot < 0) return false;
         m_slots[slot].type = type;
@@ -101,6 +111,7 @@ public:
 private:
     static bool validSlot(int slot) { return slot >= 0 && slot < TOTAL_SLOTS; }
     int collectionSlot(BlockType type) const {
+        type = inventoryBlockType(type);
         if (indexOf(type) < 0) return -1;
         // Top up existing stacks before filling empty hotbar/storage slots.
         for (int i = 0; i < TOTAL_SLOTS; ++i)

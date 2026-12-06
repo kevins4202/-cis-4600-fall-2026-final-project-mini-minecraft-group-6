@@ -15,16 +15,17 @@
 #include <QWheelEvent>
 
 #include "crosshair.h"
+#include "scene/redstoneshape.h"
 
 
 MyGL::MyGL(QWidget *parent)
     : OpenGLContext(parent),
-      m_worldAxes(this), m_blockOutline(this),
-      m_progLambert(this), m_progFlat(this),
-      m_blockAtlas(this),
-      m_progPostProcess(this), m_progSky(this),
-      m_frameBuffer(this, 1, 1, 1), m_screenQuad(this),
-      m_terrain(this), m_player(glm::vec3(80.5f, 150.f, 80.5f), m_terrain)
+    m_worldAxes(this), m_blockOutline(this),
+    m_progLambert(this), m_progFlat(this),
+    m_blockAtlas(this),
+    m_progPostProcess(this), m_progSky(this),
+    m_frameBuffer(this, 1, 1, 1), m_screenQuad(this),
+    m_terrain(this), m_player(glm::vec3(80.5f, 150.f, 80.5f), m_terrain)
 {
     // Connect the timer to a function so that when the timer ticks the function is executed
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(tick()));
@@ -166,6 +167,7 @@ void MyGL::tick() {
     if(isValid()) {
         makeCurrent();
         glBindVertexArray(vao);
+        m_terrain.updateRedstone(dT);
         m_terrain.expandTerrain(m_player.mcr_position);
         doneCurrent();
     }
@@ -227,7 +229,7 @@ void MyGL::paintGL() {
     m_progPostProcess.setUnifInt("u_Texture", 0);
     m_progPostProcess.setUnifInt("u_Effect", effect);
     m_progPostProcess.setUnifFloat("u_Time",
-        (QDateTime::currentMSecsSinceEpoch() - m_startTime) / 1000.f);
+                                   (QDateTime::currentMSecsSinceEpoch() - m_startTime) / 1000.f);
 
     glDisable(GL_DEPTH_TEST);
     m_progPostProcess.draw(m_screenQuad);
@@ -261,7 +263,13 @@ bool MyGL::targetBlockForOutline(RayHit &hit) const {
 void MyGL::renderBlockOutline() {
     RayHit hit;
     if (!targetBlockForOutline(hit)) return;
-    m_progFlat.setUnifMat4("u_Model", glm::translate(glm::mat4(1.f), glm::vec3(hit.block)));
+    glm::mat4 model = glm::translate(glm::mat4(1.f), glm::vec3(hit.block));
+    const auto bounds = RedstoneShape::bounds(m_terrain.getGlobalBlockAt(hit.block.x, hit.block.y, hit.block.z));
+    const glm::vec3 lo(bounds.lo[0], bounds.lo[1], bounds.lo[2]);
+    const glm::vec3 hi(bounds.hi[0], bounds.hi[1], bounds.hi[2]);
+    model = glm::translate(model, lo);
+    model = glm::scale(model, hi - lo);
+    m_progFlat.setUnifMat4("u_Model", model);
     // Keep terrain occlusion, without adding the wireframe to the depth buffer.
     glDepthMask(GL_FALSE);
     m_progFlat.draw(m_blockOutline);
@@ -408,7 +416,7 @@ void MyGL::wheelEvent(QWheelEvent *e) {
     if (e->phase() == Qt::ScrollBegin) m_hotbarWheelDelta = 0;
     // Accumulate small trackpad deltas; one wheel notch is 120 angle units.
     const int delta = e->angleDelta().y() != 0
-        ? e->angleDelta().y() : e->pixelDelta().y() * 3;
+                          ? e->angleDelta().y() : e->pixelDelta().y() * 3;
     m_hotbarWheelDelta += delta;
     const int steps = m_hotbarWheelDelta / 120;
     m_hotbarWheelDelta %= 120;
@@ -442,18 +450,25 @@ void MyGL::mousePressEvent(QMouseEvent *e)
         return;
     }
 
+    const bool toggled = e->button() == Qt::RightButton
+                         && !(e->modifiers() & Qt::ShiftModifier)
+                         && m_terrain.toggleRedstoneLever(block);
+
     if (e->button() == Qt::LeftButton) {
         const BlockType broken = m_terrain.getGlobalBlockAt(block.x, block.y, block.z);
-        // Only inventory-supported solid blocks can be collected.
-        if (!m_inventory.canCollect(broken)) {
-            return;
+        // Preflight every attached component before changing the world.
+        // Powered and wall-mounted variants collect as their base item.
+        Inventory afterBreak = m_inventory;
+        if (!afterBreak.collect(broken)) return;
+        for (const glm::ivec3 &p : m_terrain.attachedComponents(block)) {
+            if (!afterBreak.collect(m_terrain.getGlobalBlockAt(p.x, p.y, p.z))) return;
         }
         // Break the block we hit
         m_terrain.setGlobalBlockAt(
             block.x, block.y, block.z, EMPTY
             );
-        m_inventory.collect(broken);
-    } else {
+        m_inventory = afterBreak;
+    } else if (!toggled) {
         // A ray starting inside a block has no entry face
         if (hit.normal == glm::ivec3(0)) {
             return;
@@ -461,27 +476,20 @@ void MyGL::mousePressEvent(QMouseEvent *e)
 
         const glm::ivec3 target = block + hit.normal;
 
-        if (target.y < 0 || target.y >= 256
-            || !m_terrain.hasChunkAt(target.x, target.z)) {
-            return;
-        }
-
-        // Don't replace an existing block (liquids can be built into)
-        const BlockType existing = m_terrain.getGlobalBlockAt(target.x, target.y, target.z);
-        if (existing != EMPTY && !isLiquid(existing)) {
-            return;
-        }
+        const BlockType selected = orientedRedstone(m_inventory.selected(),
+                                                    {{hit.normal.x, hit.normal.y, hit.normal.z}});
+        if (m_inventory.selectedCount() == 0 || !m_terrain.canPlaceBlockAt(target, selected)) return;
 
         // Don't place a block through the player
-        if (m_player.overlapsBlock(target)) {
+        if (isSolidBlock(selected) && m_player.overlapsBlock(target)) {
             return;
         }
 
-        if (m_inventory.selectedCount() == 0) return;
-        m_terrain.setGlobalBlockAt(target.x, target.y, target.z, m_inventory.selected());
+        m_terrain.setGlobalBlockAt(target.x, target.y, target.z, selected);
         m_inventory.consumeSelected();
     }
 
+    m_terrain.updateRedstone();
     m_inventoryWidget->update();
     e->accept();
     update();

@@ -12,16 +12,23 @@ InventoryWidget::InventoryWidget(Inventory &inventory, QWidget *parent)
     setFocusPolicy(Qt::NoFocus);
     setAttribute(Qt::WA_TransparentForMouseEvents);
     const QImage atlas(":/textures/minecraft_textures_all.png");
-    const std::array<AtlasLayout::Tile, 5> tiles{{AtlasLayout::GRASS_TOP,
-        AtlasLayout::DIRT, AtlasLayout::STONE, AtlasLayout::SNOW, AtlasLayout::ICE}};
+    const std::array<AtlasLayout::Tile, Inventory::TYPES.size()> tiles{{AtlasLayout::GRASS_TOP,
+                                                                        AtlasLayout::DIRT, AtlasLayout::STONE, AtlasLayout::SNOW, AtlasLayout::ICE,
+                                                                        AtlasLayout::REDSTONE_DUST, AtlasLayout::LEVER_HANDLE, AtlasLayout::REDSTONE_LAMP_OFF, AtlasLayout::REDSTONE_TORCH_ON}};
     for (size_t i = 0; i < tiles.size(); ++i) {
         const int tileWidth = atlas.width() / 16;
         const int tileHeight = atlas.height() / 16;
         m_icons[i] = QPixmap::fromImage(atlas.copy(tiles[i].column * tileWidth,
-            tiles[i].rowFromTop * tileHeight, tileWidth, tileHeight));
-        const auto side = i == 0 ? AtlasLayout::GRASS_SIDE : tiles[i];
+                                                   tiles[i].rowFromTop * tileHeight, tileWidth, tileHeight));
+        const auto side = i == 0 ? AtlasLayout::GRASS_SIDE
+                                 : (Inventory::TYPES[i] == REDSTONE_LEVER ? AtlasLayout::LEVER_BASE : tiles[i]);
         m_sideIcons[i] = QPixmap::fromImage(atlas.copy(side.column * tileWidth,
-            side.rowFromTop * tileHeight, tileWidth, tileHeight));
+                                                       side.rowFromTop * tileHeight, tileWidth, tileHeight));
+        if (Inventory::TYPES[i] == REDSTONE_WIRE) {
+            QPainter tint(&m_icons[i]);
+            tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            tint.fillRect(m_icons[i].rect(), QColor(190, 20, 12));
+        }
     }
 }
 
@@ -71,7 +78,7 @@ void bevel(QPainter &p, const QRect &rect, QColor base, QColor light, QColor dar
 void cubeFace(QPainter &p, const QPixmap &texture, const QPolygonF &face, int shade) {
     if (texture.isNull()) return;
     const QPolygonF source{QPointF(0, 0), QPointF(texture.width(), 0),
-        QPointF(texture.width(), texture.height()), QPointF(0, texture.height())};
+                           QPointF(texture.width(), texture.height()), QPointF(0, texture.height())};
     QTransform transform;
     if (!QTransform::quadToQuad(source, face, transform)) return;
     p.save();
@@ -137,12 +144,17 @@ void InventoryWidget::paintEvent(QPaintEvent *) {
         const qreal scale = slot.width() / 64.0;
         p.scale(scale, scale);
         const int icon = Inventory::indexOf(type);
-        cubeFace(p, m_icons[icon], QPolygonF{QPointF(0, 0), QPointF(21, 11),
-                 QPointF(0, 22), QPointF(-21, 11)}, 0);
-        cubeFace(p, m_sideIcons[icon], QPolygonF{QPointF(-21, 11), QPointF(0, 22),
-                 QPointF(0, 45), QPointF(-21, 34)}, 45);
-        cubeFace(p, m_sideIcons[icon], QPolygonF{QPointF(0, 22), QPointF(21, 11),
-                 QPointF(21, 34), QPointF(0, 45)}, 85);
+        if (isRedstoneWire(type) || isMountedRedstone(type)) {
+            if (isRedstoneLever(type)) p.drawPixmap(QRect(-12, 33, 24, 10), m_sideIcons[icon]);
+            p.drawPixmap(QRect(-21, 2, 42, 42), m_icons[icon]);
+        } else {
+            cubeFace(p, m_icons[icon], QPolygonF{QPointF(0, 0), QPointF(21, 11),
+                                                 QPointF(0, 22), QPointF(-21, 11)}, 0);
+            cubeFace(p, m_sideIcons[icon], QPolygonF{QPointF(-21, 11), QPointF(0, 22),
+                                                     QPointF(0, 45), QPointF(-21, 34)}, 45);
+            cubeFace(p, m_sideIcons[icon], QPolygonF{QPointF(0, 22), QPointF(21, 11),
+                                                     QPointF(21, 34), QPointF(0, 45)}, 85);
+        }
         p.restore();
         shadowText(p, slot.adjusted(4, 0, -6, -4), Qt::AlignRight | Qt::AlignBottom,
                    QString::number(m_inventory.slotCount(i)),
@@ -164,8 +176,8 @@ void InventoryWidget::paintEvent(QPaintEvent *) {
         p.setFont(labelFont);
         const QRect hint(0, storage.y() - 32, width(), 24);
         shadowText(p, hint, Qt::AlignCenter, m_moveSource < 0
-            ? "Click a stack, then a destination to move it.  |  I / Esc: Close"
-            : "Click a destination to move, merge or swap.  |  Right-click: Cancel");
+                                                 ? "Click a stack, then a destination to move it.  |  I / Esc: Close"
+                                                 : "Click a destination to move, merge or swap.  |  Right-click: Cancel");
     }
 }
 

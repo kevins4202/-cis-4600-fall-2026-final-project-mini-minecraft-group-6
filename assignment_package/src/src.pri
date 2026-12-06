@@ -20,6 +20,7 @@ SOURCES += \
     $$PWD/scene/camera.cpp \
     $$PWD/playerinfo.cpp \
     $$PWD/scene/chunk.cpp \
+    $$PWD/scene/redstone.cpp \
     $$PWD/scene/terrainworkers.cpp \
     $$PWD/scene/noise.cpp \
     $$PWD/scene/quad.cpp \
@@ -32,6 +33,7 @@ HEADERS += \
     $$PWD/mainwindow.h \
     $$PWD/mygl.h \
     $$PWD/scene/atlaslayout.h \
+    $$PWD/scene/redstoneshape.h \
     $$PWD/scene/texture.h \
     $$PWD/shaderprogram.h \
     $$PWD/drawable.h \
@@ -49,6 +51,9 @@ HEADERS += \
     $$PWD/scene/camera.h \
     $$PWD/playerinfo.h \
     $$PWD/scene/chunk.h \
+    $$PWD/scene/blocktype.h \
+    $$PWD/scene/redstone.h \
+    $$PWD/scene/redstoneshape.h \
     $$PWD/scene/terrainworkers.h \
     $$PWD/scene/noise.h \
     $$PWD/scene/quad.h \

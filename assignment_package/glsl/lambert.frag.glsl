@@ -40,7 +40,8 @@ void main()
         uv.x += shiftInTiles / 16.0;
     }
 
-    vec4 texel = texture(u_Texture, uv) * fs_Col;
+    vec4 texel = texture(u_Texture, uv);
+    texel.rgb *= fs_Col.rgb;
     // Fully transparent texels contribute nothing, including to depth
     if (texel.a <= 0.0) {
         discard;
@@ -48,5 +49,8 @@ void main()
 
     float diffuse = max(dot(normalize(fs_Nor.xyz), normalize(u_SunDirection)), 0.0);
     vec3 illumination = u_AmbientColor + u_SunColor * diffuse;
+    // Powered components stay visible at night. This is surface emission,
+    // not a dynamic point light or propagation of light to nearby blocks.
+    illumination = mix(illumination, vec3(1.0), clamp(fs_Col.a, 0.0, 1.0));
     out_Col = vec4(texel.rgb * illumination, texel.a);
 }

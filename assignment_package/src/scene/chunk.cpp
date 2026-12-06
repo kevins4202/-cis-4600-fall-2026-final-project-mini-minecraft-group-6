@@ -1,5 +1,7 @@
 #include "chunk.h"
 #include "atlaslayout.h"
+#include "redstone.h"
+#include "redstoneshape.h"
 #include <cassert>
 #include <algorithm>
 #include <array>
@@ -38,7 +40,7 @@ bool isTransparent(BlockType type) {
 }
 
 bool shouldEmitFace(BlockType block, BlockType adjacent) {
-    if (adjacent == EMPTY) return true;
+    if (adjacent == EMPTY || needsSupport(adjacent)) return true;
     if (!isTransparent(adjacent) && adjacent != LAVA) return false;
     // Solid faces next to water/ice/lava are needed so they show through
     // transparent blocks or from inside liquids, while internal faces
@@ -59,6 +61,8 @@ AtlasLayout::Tile tileForFace(BlockType block, const FaceData &face) {
     case WATER: return AtlasLayout::WATER;
     case LAVA: return AtlasLayout::LAVA;
     case ICE: return AtlasLayout::ICE;
+    case REDSTONE_LAMP: return AtlasLayout::REDSTONE_LAMP_OFF;
+    case REDSTONE_LAMP_ON: return AtlasLayout::REDSTONE_LAMP_ON;
     default: return AtlasLayout::STONE;
     }
 }
@@ -67,6 +71,114 @@ const std::array<glm::vec2, 4> FACE_UVS{{
     glm::vec2(0, 1), glm::vec2(0, 0),
     glm::vec2(1, 0), glm::vec2(1, 1)
 }};
+
+// Color alpha stores emission for terrain vertices. Texture alpha still controls
+// cutouts/transparency in the fragment shader; no vertex layout change is needed.
+glm::vec4 materialTint(BlockType type) {
+    if (isRedstoneWire(type)) {
+        const float strength = redstonePower(type) / 15.f;
+        return glm::vec4(0.30f + 0.70f * strength, 0.015f + 0.07f * strength,
+                         0.01f, strength * 0.85f);
+    }
+    if (isRedstoneTorch(type)) return glm::vec4(1.f, 1.f, 1.f, componentPowered(type) ? 1.f : 0.f);
+    return glm::vec4(1.f, 1.f, 1.f, type == REDSTONE_LAMP_ON ? 1.f : 0.f);
+}
+
+void appendDustPatch(Chunk::MeshData &mesh, const glm::vec4 &offset,
+                     const glm::vec4 &tint, float x0, float z0, float x1, float z1) {
+    constexpr auto tile = AtlasLayout::REDSTONE_DUST;
+    constexpr float tileSize = 1.f / 16.f;
+    constexpr float inset = 0.00001f;
+    const std::array<glm::vec2, 4> corners{{{x1, z0}, {x1, z1}, {x0, z1}, {x0, z0}}};
+    const GLuint first = static_cast<GLuint>(mesh.opaqueVertices.size() / 4);
+    for (const glm::vec2 &p : corners) {
+        mesh.opaqueVertices.push_back(offset + glm::vec4(p.x, REDSTONE_WIRE_HEIGHT, p.y, 1.f));
+        mesh.opaqueVertices.push_back(glm::vec4(0, 1, 0, 0));
+        mesh.opaqueVertices.push_back(tint);
+        mesh.opaqueVertices.push_back(glm::vec4(
+            tile.column * tileSize + inset + p.x * (tileSize - 2.f * inset),
+            (15 - tile.rowFromTop) * tileSize + inset + (1.f - p.y) * (tileSize - 2.f * inset),
+            0.f, 1.f));
+    }
+    mesh.opaqueIndices.insert(mesh.opaqueIndices.end(),
+                              {first, first + 1, first + 2, first, first + 2, first + 3});
+}
+
+void appendComponent(Chunk::MeshData &mesh, const glm::vec4 &offset, BlockType type) {
+    const auto shape = RedstoneShape::model(type);
+    constexpr float tileSize = 1.f / 16.f;
+    constexpr float inset = .00001f;
+    for (int partIndex = 0; partIndex < shape.count; ++partIndex) {
+        const auto &part = shape.parts[partIndex];
+        const auto tile = part.material == RedstoneShape::BASE ? AtlasLayout::LEVER_BASE
+                          : part.material == RedstoneShape::HANDLE ? AtlasLayout::LEVER_HANDLE
+                          : componentPowered(type) ? AtlasLayout::REDSTONE_TORCH_ON : AtlasLayout::REDSTONE_TORCH_OFF;
+        for (const FaceData &face : FACE_DATA) {
+            const GLuint first = static_cast<GLuint>(mesh.opaqueVertices.size() / 4);
+            const auto normal = part.frame.vector({{face.normal.x, face.normal.y, face.normal.z}});
+            // Crop the existing shaft sprite onto the narrow model instead of
+            // stretching a mostly transparent 16x16 tile across a whole cube.
+            glm::vec2 uvLo(0.f), uvHi(1.f);
+            if (part.material != RedstoneShape::BASE) {
+                uvLo = glm::vec2(7.f/16.f, 0.f);
+                uvHi = glm::vec2(9.f/16.f, part.material == RedstoneShape::TORCH_STEM ? 8.f/16.f : 10.f/16.f);
+                if (part.material == RedstoneShape::TORCH_HEAD) {
+                    uvLo.y = 8.f/16.f;
+                    if (face.neighborOffset.y == 1 && componentPowered(type)) {
+                        uvLo.y = 10.f/16.f;
+                        uvHi.y = 11.f/16.f;
+                    }
+                } else if (face.neighborOffset.y == 1 && part.material == RedstoneShape::HANDLE) {
+                    uvLo = glm::vec2(7.f/16.f, 8.f/16.f);
+                    uvHi = glm::vec2(9.f/16.f, 10.f/16.f);
+                } else if (face.neighborOffset.y == -1) {
+                    uvLo = glm::vec2(7.f/16.f, 0.f);
+                    uvHi = glm::vec2(9.f/16.f, 2.f/16.f);
+                }
+            }
+            for (size_t i = 0; i < 4; ++i) {
+                RedstoneShape::Vec local;
+                for (int axis = 0; axis < 3; ++axis)
+                    local[axis] = part.lo[axis] + face.positions[i][axis] * (part.hi[axis] - part.lo[axis]);
+                const auto point = part.frame.point(local);
+                mesh.opaqueVertices.push_back(offset + glm::vec4(point[0], point[1], point[2], 1.f));
+                mesh.opaqueVertices.push_back(glm::vec4(normal[0], normal[1], normal[2], 0.f));
+                mesh.opaqueVertices.push_back(materialTint(type));
+                const glm::vec2 uv = uvLo + FACE_UVS[i] * (uvHi - uvLo);
+                mesh.opaqueVertices.push_back(glm::vec4(
+                    tile.column * tileSize + inset + uv.x * (tileSize - 2.f * inset),
+                    (15 - tile.rowFromTop) * tileSize + inset + uv.y * (tileSize - 2.f * inset), 0.f, 1.f));
+            }
+            mesh.opaqueIndices.insert(mesh.opaqueIndices.end(),
+                                      {first, first + 1, first + 2, first, first + 2, first + 3});
+        }
+    }
+}
+
+void appendDustRiser(Chunk::MeshData &mesh, const glm::vec4 &offset,
+                     const glm::vec4 &tint, int direction) {
+    const auto &d = Redstone::HORIZONTAL[direction];
+    const glm::vec3 outward(d[0], 0.f, d[2]);
+    const glm::vec3 normal = -outward;
+    const glm::vec3 tangent = glm::cross(glm::vec3(0,1,0), normal);
+    const glm::vec3 center = glm::vec3(.5f, 0.f, .5f) + outward * .498f;
+    const std::array<glm::vec2,4> corners{{{-.25f,0.f},{.25f,0.f},{.25f,1.f},{-.25f,1.f}}};
+    const GLuint first = static_cast<GLuint>(mesh.opaqueVertices.size() / 4);
+    constexpr auto tile = AtlasLayout::REDSTONE_DUST_LINE;
+    for (const auto &corner : corners) {
+        const glm::vec3 point = center + tangent * corner.x
+                                + glm::vec3(0,REDSTONE_WIRE_HEIGHT + corner.y,0);
+        mesh.opaqueVertices.push_back(offset + glm::vec4(point,1.f));
+        mesh.opaqueVertices.push_back(glm::vec4(normal,0.f));
+        mesh.opaqueVertices.push_back(tint);
+        mesh.opaqueVertices.push_back(glm::vec4(
+            (tile.column + .0001f + corner.y * .9998f) / 16.f,
+            (15 - tile.rowFromTop + .5f + corner.x) / 16.f, 0.f,1.f));
+    }
+    mesh.opaqueIndices.insert(mesh.opaqueIndices.end(),
+                              {first,first+1,first+2,first,first+2,first+3});
+}
+
 }
 
 Chunk::Chunk(OpenGLContext *context, int x, int z)
@@ -119,6 +231,30 @@ Chunk::MeshData Chunk::buildMeshData() const {
                 const glm::vec4 blockOffset(minX + x, y, minZ + z, 0.f);
                 const bool animated = block == WATER || block == LAVA;
 
+                if (isMountedRedstone(block)) {
+                    appendComponent(mesh, blockOffset, block);
+                    continue;
+                }
+                if (isRedstoneWire(block)) {
+                    const Redstone::Position p{{x,y,z}};
+                    const Redstone::BlockReader read = [this](const Redstone::Position &q) {
+                        return getAdjacentBlockAt(q[0],q[1],q[2]);
+                    };
+                    const int mask = Redstone::wireConnectionMask(p,read);
+                    const glm::vec4 tint = materialTint(block);
+                    appendDustPatch(mesh, blockOffset, tint, .25f, .25f, .75f, .75f);
+                    if (mask & 1) appendDustPatch(mesh, blockOffset, tint, .75f, .25f, 1.f, .75f);
+                    if (mask & 2) appendDustPatch(mesh, blockOffset, tint, 0.f, .25f, .25f, .75f);
+                    if (mask & 4) appendDustPatch(mesh, blockOffset, tint, .25f, .75f, .75f, 1.f);
+                    if (mask & 8) appendDustPatch(mesh, blockOffset, tint, .25f, 0.f, .75f, .25f);
+                    for (int direction = 0; direction < 4; ++direction) {
+                        Redstone::Position next;
+                        if (Redstone::wireNeighbor(p,direction,read,next) && next[1] > y)
+                            appendDustRiser(mesh,blockOffset,tint,direction);
+                    }
+                    continue;
+                }
+
                 for (const FaceData &face : FACE_DATA) {
                     const glm::ivec3 adjacent = glm::ivec3(x, y, z) + face.neighborOffset;
                     if (!shouldEmitFace(block, getAdjacentBlockAt(adjacent.x, adjacent.y, adjacent.z))) {
@@ -142,7 +278,7 @@ Chunk::MeshData Chunk::buildMeshData() const {
                         // One vertex = FOUR vec4s; do not use the old /3 count or stride.
                         vertices.push_back(face.positions[i] + blockOffset);
                         vertices.push_back(face.normal);
-                        vertices.push_back(glm::vec4(1.f)); // White tint preserves texture RGB.
+                        vertices.push_back(materialTint(block));
                         vertices.push_back(glm::vec4(u, v, animated ? 1.f : 0.f,
                                                      animated ? float(tile.stripWidth) : 1.f));
                     }

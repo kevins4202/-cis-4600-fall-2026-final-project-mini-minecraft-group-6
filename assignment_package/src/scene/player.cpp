@@ -15,8 +15,8 @@ static constexpr float SWIM_SPEED = 4.f;
 
 Player::Player(glm::vec3 pos, const Terrain &terrain)
     : Entity(pos), m_velocity(0,0,0), m_acceleration(0,0,0),
-      m_camera(pos + glm::vec3(0, 1.5f, 0)), mcr_terrain(terrain),
-      m_pitch(0.f), mcr_camera(m_camera)
+    m_camera(pos + glm::vec3(0, 1.5f, 0)), mcr_terrain(terrain),
+    m_pitch(0.f), mcr_camera(m_camera)
 {}
 
 Player::~Player()
@@ -293,7 +293,7 @@ float Player::allowedMovementOnAxis(int axis, float amount, const Terrain &terra
 
 bool Player::getTargetBlock(RayHit &hit) const
 {
-    return mcr_terrain.gridMarch(m_camera.mcr_position, glm::normalize(m_forward) * 3.f, hit);
+    return mcr_terrain.gridMarch(m_camera.mcr_position, glm::normalize(m_forward) * 3.f, hit, true);
 }
 
 bool Player::overlapsBlock(const glm::ivec3 &block) const
