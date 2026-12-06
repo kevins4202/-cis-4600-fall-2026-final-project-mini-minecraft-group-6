@@ -20,6 +20,13 @@ glm::ivec2 toCoords(int64_t k);
 int mountainHeight(int x, int z);
 int grasslandHeight(int x, int z);
 float biomeBlend(int x, int z);
+int desertHeight(int x, int z);
+int frozenPeaksHeight(int x, int z);
+// Temperature map in [0, 1] (0 is cold, 1 is hot)
+float biomeTemperature(int x, int z);
+// How much a column belongs to the desert / frozen biomes, from its temperature
+float desertWeight(float temperature);
+float frozenWeight(float temperature);
 // 3D Perlin noise sampled at a world-space block
 float caveNoise(int x, int y, int z);
 // Carve threshold at height y (0 underground, tapering stricter above y = 128)

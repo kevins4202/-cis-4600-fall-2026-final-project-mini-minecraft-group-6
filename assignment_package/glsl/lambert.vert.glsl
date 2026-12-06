@@ -20,6 +20,8 @@ uniform mat4 u_ViewProj;    // The matrix that defines the camera's transformati
                             // We've written a static matrix for you to use for HW2,
                             // but in HW3 you'll have to generate one yourself
 
+uniform float u_Time; // Seconds
+
 in vec4 vs_Pos;             // The array of vertex positions passed to the shader
 
 in vec4 vs_Nor;             // The array of vertex normals passed to the shader
@@ -31,6 +33,7 @@ in vec2 vs_UV;
 in float vs_Animated;
 in float vs_StripWidth;
 
+out vec4 fs_Pos;            // World-space position, used for wave normals and specular
 out vec4 fs_Nor;            // The array of normals that has been transformed by u_ModelInvTr. This is implicitly passed to the fragment shader.
 out vec4 fs_Col;            // Terrain RGB tint; alpha carries surface emission (0 to 1).
 out vec2 fs_UV;
@@ -39,6 +42,15 @@ out float fs_ViewDepth;
 flat out float fs_Animated; // animation toggle
 flat out float fs_StripWidth; // for animated blocks, how many frames make up the animation
 // use flat b/c these attributes remain constant across a whole face, prevent interpolation
+
+// Max distance the water surface dips below the top of its block
+const float WAVE_AMPLITUDE = 0.08;
+
+float waveHeight(vec2 p, float t) {
+    return 0.5 * sin(dot(p, vec2(0.8, 0.6)) * 0.9 + t * 1.6)
+         + 0.3 * sin(dot(p, vec2(-0.5, 0.85)) * 1.7 + t * 2.3)
+         + 0.2 * sin(dot(p, vec2(0.2, -0.98)) * 2.9 + t * 3.1);
+}
 
 void main()
 {
@@ -57,6 +69,13 @@ void main()
 
 
     vec4 modelposition = u_Model * vs_Pos;   // Temporarily store the transformed vertex positions for use below
+
+    // Move wave vertices up and down, staying below the top of the block
+    if (vs_Animated > 1.5) {
+        float wave = waveHeight(modelposition.xz, u_Time);
+        modelposition.y += WAVE_AMPLITUDE * (wave - 1.0);
+    }
+    fs_Pos = modelposition;
 
     gl_Position = u_ViewProj * modelposition;// gl_Position is a built-in variable of OpenGL which is
                                              // used to render the final positions of the geometry's vertices

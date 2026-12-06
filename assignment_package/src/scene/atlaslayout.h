@@ -25,4 +25,12 @@ constexpr Tile REDSTONE_TORCH_ON {3,  6, 1};
 constexpr Tile REDSTONE_TORCH_OFF{3,  7, 1};
 constexpr Tile REDSTONE_LAMP_OFF {3, 13, 1};
 constexpr Tile REDSTONE_LAMP_ON  {4, 13, 1};
+
+constexpr Tile SAND             {2,  1, 1};
+constexpr Tile SANDSTONE_TOP    {0, 11, 1};
+constexpr Tile SANDSTONE_SIDE   {0, 12, 1};
+constexpr Tile SANDSTONE_BOTTOM {0, 13, 1};
+constexpr Tile CACTUS_TOP       {5,  4, 1};
+constexpr Tile CACTUS_SIDE      {6,  4, 1};
+constexpr Tile CACTUS_BOTTOM    {7,  4, 1};
 }
