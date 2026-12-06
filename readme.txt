@@ -133,3 +133,13 @@ brightness. It renders four phase previews, tests the localized dawn glow, moon,
 camera translation, terrain visibility, and water/lava post-processing. The
 existing inventory_world test also checks N/P through the actual game handlers
 and reruns inventory, hotbar, outline, and depth-occlusion checks.
+
+Lucas Qu - Redstone Circuits
+
+I implemented redstone wire, levers, torches, and lamps using the existing texture atlas. Levers toggle between powered and unpowered states, while torches invert the signal applied to the block they are attached to. This allows circuits to represent logic gates such as NOT, OR, NOR, and AND. Wire carries a signal strength from 0 to 15, decreasing by one for each connection. It connects across chunk boundaries and up or down one-block steps when there is enough clearance.
+
+I use a multi-source breadth-first traversal to propagate power from active components, keeping the strongest signal that reaches each wire. I distinguish between strong and weak block power so a powered support can disable an attached torch without feeding power back into its own input wire. Torch changes are applied together on 0.1-second circuit ticks. Handling feedback was particularly important because repeatedly updating torches until the circuit stopped changing could hang the game when the circuit forms a clock.
+
+For rendering, I added small lever and torch models with mounting orientations, a lever handle that changes position when toggled, and different appearances for powered and unpowered components. Wire geometry follows its connections, including vertical segments on steps. I encoded power and orientation in the block types so the existing mesh snapshots include the complete component state.
+
+I also added the components to the inventory and updated placement, targeting, and breaking. Components use smaller selection bounds and do not block player movement. Removing a supporting block collects its attached components as well. I tested signal decay, disconnected circuits, mounting states, feedback clocks, and basic logic-gate truth tables with standalone tests.
