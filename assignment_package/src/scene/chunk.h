@@ -16,7 +16,7 @@
 // block types, but in the scope of this project we'll never get anywhere near that many.
 enum BlockType : unsigned char
 {
-    EMPTY, GRASS, DIRT, STONE, WATER, SNOW, LAVA, ICE, BEDROCK
+    EMPTY, GRASS, DIRT, STONE, WATER, SNOW, LAVA, ICE, BEDROCK, SAND, SANDSTONE, CACTUS
 };
 
 // Used for liquid behavior

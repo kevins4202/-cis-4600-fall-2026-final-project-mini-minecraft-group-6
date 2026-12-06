@@ -59,6 +59,39 @@ float biomeBlend(int x, int z) {
   return glm::smoothstep(0.25f, 0.75f, noise);
 }
 
+int desertHeight(int x, int z) {
+  glm::vec2 p = glm::vec2(x, z) / 48.f;
+  float noise = perlinNoise2D(p);
+  // Low amplitude so deserts stay mostly flat with gentle dunes
+  float height = 141.f + noise * 8.f;
+  return glm::clamp(static_cast<int>(height), 129, 255);
+}
+
+int frozenPeaksHeight(int x, int z) {
+  glm::vec2 p = glm::vec2(x, z) / 128.f;
+  float noise = fbmAbsPerlin(p);
+  noise = glm::clamp(noise / 0.45f, 0.f, 1.f);
+  // Raising the noise to a power makes the peaks sharper and the valleys flatter
+  noise = glm::pow(noise, 1.5f);
+  float height = 160.f + noise * 170.f;
+  return glm::clamp(static_cast<int>(height), 129, 255);
+}
+
+float biomeTemperature(int x, int z) {
+  // Offset so the temperature map doesn't line up with biomeBlend
+  glm::vec2 p = glm::vec2(x, z) / 400.f + glm::vec2(173.1f, -91.7f);
+  float noise = perlinNoise2D(p);
+  return glm::clamp((noise + 1.f) / 2.f, 0.f, 1.f);
+}
+
+float desertWeight(float temperature) {
+  return glm::smoothstep(0.54f, 0.62f, temperature);
+}
+
+float frozenWeight(float temperature) {
+  return 1.f - glm::smoothstep(0.38f, 0.46f, temperature);
+}
+
 float caveNoise(int x, int y, int z) {
   glm::vec3 p = (glm::vec3(x, y, z) + glm::vec3(0.5f)) / glm::vec3(24.f, 16.f, 24.f);
   return perlinNoise3D(p);
@@ -350,8 +383,24 @@ void fillColumn(Chunk &chunk, int localX, int localZ, int x, int z) {
     chunk.setLocalBlockAt(localX, y, localZ, type);
   };
   float t = biomeBlend(x, z);
-  int h = static_cast<int>(glm::mix(float(grasslandHeight(x, z)), float(mountainHeight(x, z)), t));
+  float temperature = biomeTemperature(x, z);
+  float desertW = desertWeight(temperature);
+  float frozenW = frozenWeight(temperature);
+  // Blend lowland and highland heights by temperature, then blend those by elevation
+  float lowHeight = float(grasslandHeight(x, z));
+  if (desertW > 0.f) {
+    lowHeight = glm::mix(lowHeight, float(desertHeight(x, z)), desertW);
+  }
+  float highHeight = float(mountainHeight(x, z));
+  if (frozenW > 0.f) {
+    highHeight = glm::mix(highHeight, float(frozenPeaksHeight(x, z)), frozenW);
+  }
+  int h = static_cast<int>(glm::mix(lowHeight, highHeight, t));
   h = glm::clamp(h, 129, 255);
+  // Small per-column jitter so biome borders aren't perfectly smooth lines
+  const float jitter = (random2(glm::vec2(x, z)).x - 0.5f) * 0.1f;
+  const bool desert = t < 0.5f && desertW + jitter > 0.5f;
+  const bool frozen = frozenW + jitter > 0.5f;
   setBlock(0, BEDROCK);
   for (int y = Terrain::CAVE_MIN_Y; y <= Terrain::UNDERGROUND_CAVE_MAX_Y; ++y) {
     if (caveNoise(x, y, z) < caveThreshold(y)) {
@@ -360,7 +409,12 @@ void fillColumn(Chunk &chunk, int localX, int localZ, int x, int z) {
       setBlock(y, STONE);
     }
   }
-  if (t < 0.5f) {
+  if (desert) {
+    for (int y = 129; y < h; ++y) {
+      setBlock(y, y >= h - 3 ? SAND : SANDSTONE);
+    }
+    setBlock(h, SAND);
+  } else if (t < 0.5f) {
     for (int y = 129; y < h; ++y) {
       setBlock(y, DIRT);
     }
@@ -369,7 +423,7 @@ void fillColumn(Chunk &chunk, int localX, int localZ, int x, int z) {
     for (int y = 129; y < h; ++y) {
       setBlock(y, STONE);
     }
-    setBlock(h, h > 200 ? SNOW : STONE);
+    setBlock(h, frozen || h > 200 ? SNOW : STONE);
   }
   // Carve occasional cave entrances through dry terrain above water level
   if (h > Terrain::WATER_LEVEL) {
@@ -382,6 +436,21 @@ void fillColumn(Chunk &chunk, int localX, int localZ, int x, int z) {
   }
   for (int y = h + 1; y <= Terrain::WATER_LEVEL; ++y) {
     setBlock(y, WATER);
+  }
+  // Freeze the surface of water in cold areas
+  if (frozen && h < Terrain::WATER_LEVEL) {
+    setBlock(Terrain::WATER_LEVEL, ICE);
+  }
+  // Scatter cacti on dry desert sand
+  if (desert && h > Terrain::WATER_LEVEL && h + 3 < 256
+      && chunk.getLocalBlockAt(localX, h, localZ) == SAND) {
+    const glm::vec2 r = random2(glm::vec2(x, z) + glm::vec2(31.7f, 57.3f));
+    if (r.x < 0.004f) {
+      const int cactusHeight = 1 + static_cast<int>(r.y * 3.f);
+      for (int y = h + 1; y <= h + cactusHeight; ++y) {
+        setBlock(y, CACTUS);
+      }
+    }
   }
 }
 }

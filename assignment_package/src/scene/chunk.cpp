@@ -59,6 +59,15 @@ AtlasLayout::Tile tileForFace(BlockType block, const FaceData &face) {
     case WATER: return AtlasLayout::WATER;
     case LAVA: return AtlasLayout::LAVA;
     case ICE: return AtlasLayout::ICE;
+    case SAND: return AtlasLayout::SAND;
+    case SANDSTONE:
+        if (face.neighborOffset.y == 1) return AtlasLayout::SANDSTONE_TOP;
+        if (face.neighborOffset.y == -1) return AtlasLayout::SANDSTONE_BOTTOM;
+        return AtlasLayout::SANDSTONE_SIDE;
+    case CACTUS:
+        if (face.neighborOffset.y == 1) return AtlasLayout::CACTUS_TOP;
+        if (face.neighborOffset.y == -1) return AtlasLayout::CACTUS_BOTTOM;
+        return AtlasLayout::CACTUS_SIDE;
     default: return AtlasLayout::STONE;
     }
 }
@@ -118,6 +127,7 @@ Chunk::MeshData Chunk::buildMeshData() const {
                 auto &indices = isTransparent(block) ? mesh.transparentIndices : mesh.opaqueIndices;
                 const glm::vec4 blockOffset(minX + x, y, minZ + z, 0.f);
                 const bool animated = block == WATER || block == LAVA;
+                const bool waveSurface = block == WATER && getAdjacentBlockAt(x, y + 1, z) == EMPTY;
 
                 for (const FaceData &face : FACE_DATA) {
                     const glm::ivec3 adjacent = glm::ivec3(x, y, z) + face.neighborOffset;
@@ -143,7 +153,12 @@ Chunk::MeshData Chunk::buildMeshData() const {
                         vertices.push_back(face.positions[i] + blockOffset);
                         vertices.push_back(face.normal);
                         vertices.push_back(glm::vec4(1.f)); // White tint preserves texture RGB.
-                        vertices.push_back(glm::vec4(u, v, animated ? 1.f : 0.f,
+                        // 0 = static, 1 = animated texture, 2 = animated texture + wave vertex
+                        float animatedFlag = animated ? 1.f : 0.f;
+                        if (waveSurface && face.positions[i].y > 0.5f) {
+                            animatedFlag = 2.f;
+                        }
+                        vertices.push_back(glm::vec4(u, v, animatedFlag,
                                                      animated ? float(tile.stripWidth) : 1.f));
                     }
                     indices.insert(indices.end(), {first, first + 1, first + 2,

@@ -256,6 +256,7 @@ void MyGL::renderTerrain() {
     m_blockAtlas.bind(0);
     m_progLambert.setTerrainTextureUnit(0);
     m_progLambert.setTerrainTime(m_textureClock.elapsed() / 1000.f);
+    m_progLambert.setUnifVec3("u_CamPos", m_player.mcr_camera.mcr_position);
 
     const glm::mat4 viewProjection = m_player.mcr_camera.getViewProj();
     std::vector<Chunk*> visible;
