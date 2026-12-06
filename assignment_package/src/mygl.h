@@ -14,6 +14,7 @@
 #include "framebuffer.h"
 #include "inventorywidget.h"
 #include "scene/daynightcycle.h"
+#include "soundmanager.h"
 
 #include <QOpenGLVertexArrayObject>
 #include <QOpenGLShaderProgram>
@@ -30,7 +31,7 @@ private:
     void renderBlockOutline();
     ShaderProgram m_progLambert;// A shader program that uses lambertian reflection
     ShaderProgram m_progFlat;// A shader program that uses "flat" reflection (no shadowing at all)
-    ShaderProgram m_progPostProcess; // Draws the rendered scene onto a screen quad, tinted when submerged
+    ShaderProgram m_progPostProcess; // Animated noise refraction and coloration when submerged
 
     ShaderProgram m_progSky;
     DayNightCycle m_dayNight;
@@ -48,17 +49,18 @@ private:
     int m_hotbarWheelDelta = 0;
 
     GLuint vao; // A handle for our vertex array object. This will store the VBOs created in our geometry classes.
-                // Don't worry too much about this. Just know it is necessary in order to render geometry.
+    // Don't worry too much about this. Just know it is necessary in order to render geometry.
 
     Terrain m_terrain; // All of the Chunks that currently comprise the world.
     Player m_player; // The entity controlled by the user. Contains a camera to display what it sees as well.
     InputBundle m_inputs; // A collection of variables to be updated in keyPressEvent, mouseMoveEvent, mousePressEvent, etc.
+    SoundManager m_sound;
 
     QTimer m_timer; // Timer linked to tick(). Fires approximately 60 times per second.
 
     void moveMouseToCenter(); // Forces the mouse position to the screen's center. You should call this
-                              // from within a mouse move event after reading the mouse movement so that
-                              // your mouse stays within the screen bounds and is always read.
+    // from within a mouse move event after reading the mouse movement so that
+    // your mouse stays within the screen bounds and is always read.
 
     void sendPlayerDataToGUI() const;
 
@@ -107,6 +109,7 @@ protected:
 
     // halt mouse movement attempt
     void focusInEvent(QFocusEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
 
 private slots:
     void tick(); // Slot that gets called ~60 times per second by m_timer firing.

@@ -2,6 +2,7 @@ INCLUDEPATH += $$PWD
 DEPENDPATH += $$PWD
 
 SOURCES += \
+    $$PWD/soundmanager.cpp \
     $$PWD/inventorywidget.cpp \
     $$PWD/main.cpp \
     $$PWD/mainwindow.cpp \
@@ -27,13 +28,14 @@ SOURCES += \
     $$PWD/framebuffer.cpp
 
 HEADERS += \
+    $$PWD/soundmanager.h \
+    $$PWD/soundstate.h \
     $$PWD/inventory.h \
     $$PWD/inventorywidget.h \
     $$PWD/crosshair.h \
     $$PWD/mainwindow.h \
     $$PWD/mygl.h \
     $$PWD/scene/atlaslayout.h \
-    $$PWD/scene/redstoneshape.h \
     $$PWD/scene/texture.h \
     $$PWD/shaderprogram.h \
     $$PWD/drawable.h \

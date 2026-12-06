@@ -171,6 +171,8 @@ void MyGL::tick() {
         m_terrain.expandTerrain(m_player.mcr_position);
         doneCurrent();
     }
+    m_sound.update(dT, m_player, m_terrain,
+                   isValid() && hasFocus() && isActiveWindow() && !m_inventoryWidget->isOpen());
     update(); // Calls paintGL() as part of a larger QOpenGLWidget pipeline
     sendPlayerDataToGUI(); // Updates the info in the secondary window displaying player data
 }
@@ -203,6 +205,10 @@ void MyGL::paintGL() {
     m_progLambert.setUnifVec3("u_SunDirection", light.sunDirection);
     m_progLambert.setUnifVec3("u_SunColor", light.sunColor);
     m_progLambert.setUnifVec3("u_AmbientColor", light.ambientColor);
+    m_progLambert.setUnifVec3("u_FogColor", light.horizonColor);
+    // Distances are in blocks, measured along the camera's viewing direction.
+    m_progLambert.setUnifFloat("u_FogStart", 32.f);
+    m_progLambert.setUnifFloat("u_FogEnd", 96.f);
 
     renderTerrain();
     renderBlockOutline();
@@ -228,6 +234,8 @@ void MyGL::paintGL() {
     m_frameBuffer.bindToTextureSlot(0);
     m_progPostProcess.setUnifInt("u_Texture", 0);
     m_progPostProcess.setUnifInt("u_Effect", effect);
+    m_progPostProcess.setUnifVec2("u_Resolution",
+                                  glm::vec2(m_frameBuffer.width(), m_frameBuffer.height()));
     m_progPostProcess.setUnifFloat("u_Time",
                                    (QDateTime::currentMSecsSinceEpoch() - m_startTime) / 1000.f);
 
@@ -319,6 +327,7 @@ void MyGL::setInventoryOpen(bool open) {
     m_inputs.flightMode = flightMode;
     m_hotbarWheelDelta = 0;
     m_inventoryWidget->setOpen(open);
+    if (open) m_sound.suspend();
     m_crosshair->setVisible(!open);
     setCursor(open ? Qt::ArrowCursor : Qt::BlankCursor);
     if (!open) {
@@ -329,6 +338,12 @@ void MyGL::setInventoryOpen(bool open) {
 
 void MyGL::keyPressEvent(QKeyEvent *e) {
     if (e->isAutoRepeat()) return;
+
+    if (e->key() == Qt::Key_M) {
+        m_sound.toggleMuted();
+        e->accept();
+        return;
+    }
 
     if (e->key() == Qt::Key_I) {
         setInventoryOpen(!m_inventoryWidget->isOpen());
@@ -501,4 +516,14 @@ void MyGL::focusInEvent(QFocusEvent *e) {
     m_inputs.mouseX = 0.f;
     m_inputs.mouseY = 0.f;
     moveMouseToCenter();
+}
+
+void MyGL::focusOutEvent(QFocusEvent *e) {
+    // Key releases can be lost when switching windows. Reset movement too,
+    // otherwise returning to the game could resume a stuck walking input.
+    const bool flight = m_inputs.flightMode;
+    m_inputs = InputBundle();
+    m_inputs.flightMode = flight;
+    m_sound.suspend();
+    OpenGLContext::focusOutEvent(e);
 }

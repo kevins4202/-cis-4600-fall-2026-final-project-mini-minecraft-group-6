@@ -34,6 +34,7 @@ in float vs_StripWidth;
 out vec4 fs_Nor;            // The array of normals that has been transformed by u_ModelInvTr. This is implicitly passed to the fragment shader.
 out vec4 fs_Col;            // Terrain RGB tint; alpha carries surface emission (0 to 1).
 out vec2 fs_UV;
+out float fs_ViewDepth;
 
 flat out float fs_Animated; // animation toggle
 flat out float fs_StripWidth; // for animated blocks, how many frames make up the animation
@@ -59,4 +60,7 @@ void main()
 
     gl_Position = u_ViewProj * modelposition;// gl_Position is a built-in variable of OpenGL which is
                                              // used to render the final positions of the geometry's vertices
+    // Our perspective matrix sets clip W to -view-space Z. Pass that linear
+    // camera depth, rather than the nonlinear depth-buffer value, to the fog.
+    fs_ViewDepth = gl_Position.w;
 }

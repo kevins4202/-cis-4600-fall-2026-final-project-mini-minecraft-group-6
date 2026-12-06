@@ -16,12 +16,16 @@ uniform float u_Time; // Seconds
 uniform vec3 u_SunDirection;
 uniform vec3 u_SunColor;
 uniform vec3 u_AmbientColor;
+uniform vec3 u_FogColor;
+uniform float u_FogStart;
+uniform float u_FogEnd;
 
 // These are the interpolated values out of the rasterizer, so you can't know
 // their specific values without knowing the vertices that contributed to them
 in vec4 fs_Nor;
 in vec4 fs_Col;
 in vec2 fs_UV;
+in float fs_ViewDepth;
 
 flat in float fs_Animated;
 flat in float fs_StripWidth;
@@ -52,5 +56,11 @@ void main()
     // Powered components stay visible at night. This is surface emission,
     // not a dynamic point light or propagation of light to nearby blocks.
     illumination = mix(illumination, vec3(1.0), clamp(fs_Col.a, 0.0, 1.0));
-    out_Col = vec4(texel.rgb * illumination, texel.a);
+    // Fade lit terrain (including emissive redstone) into the current sky's
+    // horizon color. Keep texture alpha so transparent blocks still blend.
+    float fog = 0.0;
+    if (u_FogEnd > u_FogStart) {
+        fog = smoothstep(u_FogStart, u_FogEnd, max(fs_ViewDepth, 0.0));
+    }
+    out_Col = vec4(mix(texel.rgb * illumination, u_FogColor, fog), texel.a);
 }

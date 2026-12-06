@@ -1,4 +1,4 @@
-QT += core widgets openglwidgets
+QT += core widgets openglwidgets multimedia
 
 TARGET = MiniMinecraft
 TEMPLATE = app
@@ -20,7 +20,8 @@ FORMS += forms/mainwindow.ui \
     forms/playerinfo.ui
 
 RESOURCES += glsl.qrc \
-    textures.qrc
+    textures.qrc \
+    sounds.qrc
 
 *-clang*|*-g++* {
     message("Enabling additional warnings")

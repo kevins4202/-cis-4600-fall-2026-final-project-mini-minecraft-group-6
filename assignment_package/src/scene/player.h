@@ -64,6 +64,8 @@ public:
 
     // check if player's body inside water or lava
     bool isInLiquid() const;
+    bool isGrounded() const { return m_grounded; }
+    bool isFlying() const { return m_flightMode; }
     // used for the underwater/lava overlay
     BlockType cameraMedium() const;
 };
