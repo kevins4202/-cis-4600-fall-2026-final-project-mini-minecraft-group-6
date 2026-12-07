@@ -44,104 +44,26 @@ My main challenges were keeping the vertex layout consistent between the CPU and
 
 Milestone 3
 
-Assignment rubric
-https://www.cis.upenn.edu/~cis4600/26fa/hw/hwMM03/mini_minecraft_03.html
-
 Kevin Song - Inventory and onscreen GUI (main)
              Day and night cycle (extra credit)
 
-The target block outline is part of the block interaction work.
+Inventory and Block Collection
 
-I store the inventory in Inventory::m_slots, a std::array<Stack, 36>.
-Each Stack contains a BlockType and an integer count. Indices 0 through 8
-form the hotbar and indices 9 through 35 form the three storage rows.
-m_selectedSlot stores the active hotbar index. Number keys call
-Inventory::selectSlot, and MyGL::wheelEvent accumulates wheel deltas in
-m_hotbarWheelDelta. Every 120 angle units moves the selection one slot through
-Inventory::cycleSlots, which wraps modulo nine. Pressing I toggles the
-storage panel and releases or recaptures the cursor.
+I store the inventory in Inventory::m_slots, a std::array<Stack, 36>. Each Stack contains a BlockType and an integer count. Indices 0 through 8 form the hotbar and indices 9 through 35 form the three storage rows. m_selectedSlot stores the active hotbar index. Number keys call Inventory::selectSlot, and MyGL::wheelEvent accumulates wheel deltas in m_hotbarWheelDelta. Every 120 angle units moves the selection one slot through Inventory::cycleSlots, which wraps modulo nine. Pressing I toggles the storage panel and releases or recaptures the cursor.
 
-InventoryWidget draws the hotbar and storage as a QWidget over the game.
-slotRect provides the same rectangles for QPainter and mouse hit detection.
-I crop top and side tiles from the 16-by-16 atlas with QImage::copy and store
-them in two std::array<QPixmap, Inventory::TYPES.size()> members. To draw
-a block icon, QTransform::quadToQuad maps each square tile onto a face of the
-cube and QPainter::drawPixmap draws the transformed tile. Darker side faces
-give the icon depth, and nearest-neighbor scaling keeps the texels sharp.
-InventoryWidget::mousePressEvent stores the first clicked stack index in
-m_moveSource and passes it and the destination to Inventory::moveStack.
-Matching stacks transfer up to the 64-block limit, leaving any remainder
-in the source. Other moves use std::swap on the two Stack records.
+InventoryWidget draws the hotbar and storage as a QWidget over the game. slotRect provides the same rectangles for QPainter and mouse hit detection. I crop top and side tiles from the 16-by-16 atlas with QImage::copy and store them in two std::array<QPixmap, Inventory::TYPES.size()> members. To draw a block icon, QTransform::quadToQuad maps each square tile onto a face of the cube and QPainter::drawPixmap draws the transformed tile. Darker side faces give the icon depth, and nearest-neighbor scaling keeps the texels sharp. InventoryWidget::mousePressEvent stores the first clicked stack index in m_moveSource and passes it and the destination to Inventory::moveStack. Matching stacks transfer up to the 64-block limit, leaving any remainder in the source. Other moves use std::swap on the two Stack records.
 
-MyGL::mousePressEvent uses Player::getTargetBlock to find the targeted cell.
-A left click reads the block and its attached redstone components before
-Terrain::setGlobalBlockAt writes EMPTY and removes the attachments.
-Inventory::collect maps powered and mounted components to base item types
-with inventoryBlockType, then looks for a matching stack under 64 or the
-first empty slot. The block is removed even when all slots are occupied,
-and any overflow is discarded. For placement, the candidate cell is
-RayHit::block + RayHit::normal. orientedRedstone uses the face normal to
-choose a mount. Terrain::canPlaceBlockAt validates the destination and
-support, and Player::overlapsBlock keeps solid blocks out of the player
-volume. I call Inventory::consumeSelected after writing the block to terrain.
-It resets the Stack when the count reaches zero. Terrain marks the edited
-chunk and any affected neighbors for remeshing.
+MyGL::mousePressEvent uses Player::getTargetBlock to find the targeted cell. A left click reads the block and its attached redstone components before Terrain::setGlobalBlockAt writes EMPTY and removes the attachments. Inventory::collect maps powered and mounted components to base item types with inventoryBlockType, then looks for a matching stack under 64 or the first empty slot. The block is removed even when all slots are occupied, and any overflow is discarded. For placement, the candidate cell is RayHit::block + RayHit::normal. orientedRedstone uses the face normal to choose a mount. Terrain::canPlaceBlockAt validates the destination and support, and Player::overlapsBlock keeps solid blocks out of the player volume. I call Inventory::consumeSelected after writing the block to terrain. It resets the Stack when the count reaches zero. Terrain marks the edited chunk and any affected neighbors for remeshing.
 
-The target outline uses the same three-block ray. Terrain::gridMarch traverses
-cells from the camera along the view direction and returns a RayHit with the
-block coordinates, face normal, and hit distance. BlockOutline::createVBOdata
-defines eight corner positions and eight dark colors in separate
-std::array<glm::vec4, 8> arrays, plus 24 indices in a std::array<GLuint, 24>.
-Drawable generates and binds the buffers, and glBufferData uploads positions
-and colors to GL_ARRAY_BUFFER and the edge pairs to GL_ELEMENT_ARRAY_BUFFER
-with GL_STATIC_DRAW. For each target, I build u_Model from the block position
-and the selection bounds returned by RedstoneShape::bounds. ShaderProgram::draw
-sets four-float position and color attributes with glVertexAttribPointer and
-draws the 12 edges with glDrawElements(GL_LINES, 24, GL_UNSIGNED_INT, 0).
-The local corners extend from -0.002 to 1.002 to keep the lines off the block
-faces. I leave depth testing enabled so terrain hides occluded edges and call
-glDepthMask(GL_FALSE) during the draw to preserve the scene depth buffer.
+Day and Night Cycle
 
-MyGL::tick calls m_dayClock.restart() and passes the elapsed seconds to
-DayNightCycle::advance. DayNightCycle stores a double phase in [0, 1) for the
-600-second cycle and a bool for pause state. N calls nextPhase to step between
-sunrise, noon, sunset, and midnight. P calls togglePaused. DayNightCycle::state
-converts phase to an angle and uses sine and cosine to build a normalized sun
-direction. It smoothsteps between neighboring entries in a std::array<Key, 9>
-and mixes their horizon and zenith RGB values. Each Key stores the phase and
-the two glm::vec3 colors. The first and last keys share a palette so the
-transition back to sunrise is continuous.
+MyGL::tick calls m_dayClock.restart() and passes the elapsed seconds to DayNightCycle::advance. DayNightCycle stores a double phase in [0, 1) for the 600-second cycle and a bool for pause state. N calls nextPhase to step between sunrise, noon, sunset, and midnight. P calls togglePaused. DayNightCycle::state converts phase to an angle and uses sine and cosine to build a normalized sun direction. It smoothsteps between neighboring entries in a std::array<Key, 9> and mixes their horizon and zenith RGB values. Each Key stores the phase and the two glm::vec3 colors. The first and last keys share a palette so the transition back to sunrise is continuous.
 
-MyGL::paintGL gets one DayNightState per frame. renderSky sets the sun
-direction, palette, and daylight and twilight weights on m_progSky. The
-terrain program receives the same sun direction along with its direct and
-ambient RGB values through ShaderProgram::setUnifVec3, which calls
-glUniform3fv. In lambert.frag.glsl, the diffuse weight is the dot product of
-the normalized surface normal and sun direction clamped at zero. I multiply
-the direct-light RGB by that weight, add ambient RGB, and multiply the
-resulting light by the sampled texture RGB. The sun's elevation controls
-the strength and warmth of the direct term, and blue ambient light remains
-after sunset. The horizon palette also supplies the terrain fog color.
+MyGL::paintGL gets one DayNightState per frame. renderSky sets the sun direction, palette, and daylight and twilight weights on m_progSky. The terrain program receives the same sun direction along with its direct and ambient RGB values through ShaderProgram::setUnifVec3, which calls glUniform3fv. In lambert.frag.glsl, the diffuse weight is the dot product of the normalized surface normal and sun direction clamped at zero. I multiply the direct-light RGB by that weight, add ambient RGB, and multiply the resulting light by the sampled texture RGB. The sun's elevation controls the strength and warmth of the direct term, and blue ambient light remains after sunset. The horizon palette also supplies the terrain fog color.
 
-The sky pass draws m_screenQuad as two indexed triangles. The vertex shader
-turns the clip-space XY of the quad into UV coordinates. In sky.frag.glsl,
-I transform vec4(2 * UV - 1, 1, 1) with u_InvViewProj, divide XYZ by W,
-subtract u_Eye, and normalize to get a world-space view ray. The ray's Y
-component controls the horizon-to-zenith gradient. I use the ray's dot
-product with the sun direction and angular thresholds to draw the sun disk.
-A separate glow uses the same dot product. Near sunrise and sunset, the
-orange band is strongest near the horizon and toward the sun's horizontal
-direction. The moon disk uses the negative sun direction.
+The sky pass draws m_screenQuad as two indexed triangles. The vertex shader turns the clip-space XY of the quad into UV coordinates. In sky.frag.glsl, I transform vec4(2 * UV - 1, 1, 1) with u_InvViewProj, divide XYZ by W, subtract u_Eye, and normalize to get a world-space view ray. The ray's Y component controls the horizon-to-zenith gradient. I use the ray's dot product with the sun direction and angular thresholds to draw the sun disk. A separate glow uses the same dot product. Near sunrise and sunset, the orange band is strongest near the horizon and toward the sun's horizontal direction. The moon disk uses the negative sun direction.
 
-The offscreen scene framebuffer holds a color texture at GL_COLOR_ATTACHMENT0
-and a depth renderbuffer at GL_DEPTH_ATTACHMENT. I draw the sky first with
-glDisable(GL_DEPTH_TEST) and glDepthMask(GL_FALSE), then restore both states
-for opaque terrain. The transparent terrain pass and the outline draw against
-that depth buffer with depth writes disabled. After drawing the scene,
-MyGL binds QOpenGLWidget::defaultFramebufferObject() with glBindFramebuffer.
-The post-process shader samples the scene color texture on texture unit 0
-and draws the quad again, applying the water or lava effect to the sky
-and terrain together.
+The offscreen scene framebuffer holds a color texture at GL_COLOR_ATTACHMENT0 and a depth renderbuffer at GL_DEPTH_ATTACHMENT. I draw the sky first with glDisable(GL_DEPTH_TEST) and glDepthMask(GL_FALSE), then restore both states for opaque terrain. The transparent terrain pass draws against that depth buffer with depth writes disabled. After drawing the scene, MyGL binds QOpenGLWidget::defaultFramebufferObject() with glBindFramebuffer. The post-process shader samples the scene color texture on texture unit 0 and draws the quad again, applying the water or lava effect to the sky and terrain together.
 
 Lucas Qu - Redstone circuits with a basic lamp circuit and levers (main)
            Distance fog, post-process camera overlay in liquids, and sound

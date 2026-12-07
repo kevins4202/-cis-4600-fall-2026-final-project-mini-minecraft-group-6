@@ -178,13 +178,6 @@ void InventoryWidget::paintEvent(QPaintEvent *) {
         const QRect storage = storageRect();
         shadowText(p, storage.adjusted(12, 4, -12, -storage.height() + 28),
                    Qt::AlignLeft | Qt::AlignVCenter, "Inventory");
-        labelFont.setPixelSize(13);
-        labelFont.setBold(false);
-        p.setFont(labelFont);
-        const QRect hint(0, storage.y() - 32, width(), 24);
-        shadowText(p, hint, Qt::AlignCenter, m_moveSource < 0
-                                                 ? "Click a stack, then a destination to move it.  |  I / Esc: Close"
-                                                 : "Click a destination to move, merge or swap.  |  Right-click: Cancel");
     }
 }
 
