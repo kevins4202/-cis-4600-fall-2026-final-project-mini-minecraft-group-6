@@ -24,7 +24,7 @@ Filled Chunk pointers and completed mesh results go into separate shared collect
 
 My main challenges were loading pauses and meshes becoming outdated during background work. I limited concurrent workers and uploads per frame to keep gameplay responsive. Revision checks reject meshes made stale by edits, and neighboring meshes are rebuilt when new chunks arrive to remove hidden faces. I also cached repeated noise calculations and skipped drawing chunks outside the camera's view.
 
-Belle Hsieh - Caves
+Belle Hsieh - Caves and Swimming
 
 I implemented 3D Perlin noise in noise.cpp following the lecture slides. A random3 hash maps each point to a pseudo-random gradient which I remapped to [-1, 1]. For any point, perlinNoise3D sums eight surflets with one per corner of its cell. Each is the dot product of that corner's gradient with the vector from the corner to the point and scaled by the quintic falloff along each axis. In generateColumn, I made it so that Y = 0 becomes bedrock and every block from Y = 1 to 128 samples the noise at its center. Wherever the noise is negative, the block is carved out as empty or lava below Y = 25 and everything else stays stone. I also added a check in the mouse handler so left-clicking bedrock does nothing.
 
@@ -42,7 +42,15 @@ I extended the interleaved vertex data with UV coordinates, an animation flag, a
 
 My main challenges were keeping the vertex layout consistent between the CPU and shaders, handling the atlas’s flipped Y coordinates, and making transparency work without hiding the terrain beneath water.
 
-Kevin Song - Inventory, Target Block Outline, and Day/Night Cycle
+Milestone 3
+
+Assignment rubric
+https://www.cis.upenn.edu/~cis4600/26fa/hw/hwMM03/mini_minecraft_03.html
+
+Kevin Song - Inventory and onscreen GUI (main)
+             Day and night cycle (extra credit)
+
+The target block outline is part of the block interaction work.
 
 I store the inventory in Inventory::m_slots, a std::array<Stack, 36>.
 Each Stack contains a BlockType and an integer count. Indices 0 through 8
@@ -135,7 +143,9 @@ The post-process shader samples the scene color texture on texture unit 0
 and draws the quad again, applying the water or lava effect to the sky
 and terrain together.
 
-Lucas Qu - Redstone Circuits
+Lucas Qu - Redstone circuits with a basic lamp circuit and levers (main)
+           Distance fog, post-process camera overlay in liquids, and sound
+           with wind and footsteps (extra credit)
 
 I implemented redstone wire, levers, torches, and lamps using the existing texture atlas. Levers toggle between powered and unpowered states, while torches invert the signal applied to the block they are attached to. This allows circuits to represent logic gates such as NOT, OR, NOR, and AND. Wire carries a signal strength from 0 to 15, decreasing by one for each connection. It connects across chunk boundaries and up or down one-block steps when there is enough clearance.
 
@@ -145,7 +155,7 @@ For rendering, I added small lever and torch models with mounting orientations, 
 
 I also added the components to the inventory and updated placement, targeting, and breaking. Components use smaller selection bounds and do not block player movement. Removing a supporting block collects its attached components as well. I tested signal decay, disconnected circuits, mounting states, feedback clocks, and basic logic-gate truth tables with standalone tests.
 
-Lucas Qu - Distance Fog, Post-process Camera Overlay, and Sound
+Distance Fog, Post-process Camera Overlay, and Sound
 
 I implemented distance fog by passing linear camera depth from the vertex shader to the terrain fragment shader. I use smoothstep to blend the shaded terrain color into the fog color, starting at 32 blocks and reaching full strength at 96 blocks. The fog color follows the existing day/night cycle’s horizon color so distant terrain blends with the sky throughout the day. I preserve texture alpha so transparent blocks still render correctly.
 
@@ -155,7 +165,9 @@ I added a SoundManager using QSoundEffect with bundled WAV files for footsteps, 
 
 The main implementation issues were preventing distortion from stretching the screen edges and keeping footsteps synchronized with movement. I fade distortion near the borders and clamp texture coordinates to valid texel centers. For footsteps, I check grounded, flight, and liquid states so jumping, swimming, flying, or pushing against a wall does not trigger walking sounds.
 
-Belle Hsieh - Additional Biomes
+Belle Hsieh - Grassland, desert, mountain, and frozen peak biomes (main)
+              Water movement with waves (extra credit)
+              Caves and swimming (earlier milestones)
 
 I added a desert biome and a frozen peaks biome. To decide where they go, I added a second large-grid Perlin noise map for temperature and offset it so it doesn't line up with the existing biome map. Hot areas blend toward desert and cold areas blend toward frozen peaks using smoothstep. The grassland and desert heights are blended by temperature, the mountain and frozen peak heights are blended by temperature, and then those two are blended by the original biome value. This way all four biomes transition smoothly into each other.
 
@@ -163,7 +175,7 @@ The desert uses low-amplitude Perlin noise so it stays mostly flat with small du
 
 The hardest part for me was tuning the temperature thresholds. Perlin noise mapped to [0, 1] mostly stays around 0.5, so I had to set the thresholds close to the middle for the new biomes to actually show up. My first version of the frozen peaks also had cliffs that were way too steep so I made the grid size larger to match the mountains.
 
-Belle Hsieh - Water Waves
+Water Waves
 
 I made it so that the mesher marks the top vertices of any water block with air above it using the existing animation attribute. In the vertex shader, these vertices move up and down based on a sum of three sine waves going in different directions over time. The waves only move the surface down so the water never goes above its block and since neighboring blocks share corners the surface stays connected.
 
