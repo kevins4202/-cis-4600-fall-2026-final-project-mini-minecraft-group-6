@@ -154,3 +154,19 @@ For the camera overlay, I extended the existing framebuffer post-process pass. I
 I added a SoundManager using QSoundEffect with bundled WAV files for footsteps, wind, water, and lava. Footsteps alternate between two variants and use different sounds for soft surfaces and stone-like blocks. Their timing depends on the horizontal distance the player actually moves after collision handling. Nearby water and lava sounds fade with distance, while wind plays in exposed locations. I scan nearby blocks four times per second and smoothly interpolate volume between updates. Pressing M toggles sound, and opening the inventory or switching windows suspends playback.
 
 The main implementation issues were preventing distortion from stretching the screen edges and keeping footsteps synchronized with movement. I fade distortion near the borders and clamp texture coordinates to valid texel centers. For footsteps, I check grounded, flight, and liquid states so jumping, swimming, flying, or pushing against a wall does not trigger walking sounds.
+
+Belle Hsieh - Additional Biomes
+
+I added a desert biome and a frozen peaks biome. To decide where they go, I added a second large-grid Perlin noise map for temperature and offset it so it doesn't line up with the existing biome map. Hot areas blend toward desert and cold areas blend toward frozen peaks using smoothstep. The grassland and desert heights are blended by temperature, the mountain and frozen peak heights are blended by temperature, and then those two are blended by the original biome value. This way all four biomes transition smoothly into each other.
+
+The desert uses low-amplitude Perlin noise so it stays mostly flat with small dunes. Its columns are sand on top with sandstone underneath and I scattered cacti on the sand using the random2 hash. The frozen peaks use fbm(abs(Perlin)) like the mountains, but I raised the noise to a power so the peaks are sharper and the valleys are flatter. These columns are capped with snow and any water in them freezes into ice. I also added a small random offset per column so the borders between biomes aren't perfectly smooth lines.
+
+The hardest part for me was tuning the temperature thresholds. Perlin noise mapped to [0, 1] mostly stays around 0.5, so I had to set the thresholds close to the middle for the new biomes to actually show up. My first version of the frozen peaks also had cliffs that were way too steep so I made the grid size larger to match the mountains.
+
+Belle Hsieh - Water Waves
+
+I made it so that the mesher marks the top vertices of any water block with air above it using the existing animation attribute. In the vertex shader, these vertices move up and down based on a sum of three sine waves going in different directions over time. The waves only move the surface down so the water never goes above its block and since neighboring blocks share corners the surface stays connected.
+
+For the normals, I took the derivative of the wave function in X and Z and used it in the fragment shader to get the normal for each pixel. This makes the lighting change with the waves. I also added a Blinn-Phong highlight to the water so the normals are easier to see. The highlight uses the sun color so it fades at night and the fog is applied after it so far away water still blends into the sky.
+
+The hardest part for me was keeping the wave function the same in both shaders since any mismatch made the lighting not line up with the surface. I also had to merge my lighting with the day/night and fog changes that were made to the same shader.
