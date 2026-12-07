@@ -12,8 +12,13 @@ public:
     static constexpr int STORAGE_ROWS = 3;
     static constexpr int TOTAL_SLOTS = SLOT_COUNT * (STORAGE_ROWS + 1);
     static constexpr int STACK_LIMIT = 64;
-    static constexpr std::array<BlockType, 9> TYPES{{GRASS, DIRT, STONE, SNOW, ICE,
-                                                     REDSTONE_WIRE, REDSTONE_LEVER, REDSTONE_LAMP, REDSTONE_TORCH}};
+    // Collectable types are independent of what the player starts with.
+    static constexpr std::array<BlockType, 12> TYPES{{GRASS, DIRT, STONE, SNOW, ICE,
+        REDSTONE_WIRE, REDSTONE_LEVER, REDSTONE_LAMP, REDSTONE_TORCH,
+        SAND, SANDSTONE, CACTUS}};
+    static constexpr std::array<BlockType, 9> STARTER_TYPES{{GRASS, DIRT, STONE, SNOW, ICE,
+        REDSTONE_WIRE, REDSTONE_LEVER, REDSTONE_LAMP, REDSTONE_TORCH}};
+    static_assert(STARTER_TYPES.size() <= SLOT_COUNT, "Starter stacks must fit the hotbar");
     struct Stack {
         BlockType type = EMPTY;
         int count = 0;
@@ -22,7 +27,7 @@ public:
     Inventory(int startingCount = 16) {
         const int count = std::clamp(startingCount, 0, STACK_LIMIT);
         if (count > 0)
-            for (size_t i = 0; i < TYPES.size(); ++i) m_slots[i] = {TYPES[i], count};
+            for (size_t i = 0; i < STARTER_TYPES.size(); ++i) m_slots[i] = {STARTER_TYPES[i], count};
     }
     static int indexOf(BlockType type) {
         type = inventoryBlockType(type);
@@ -38,6 +43,9 @@ public:
         case STONE: return "Stone";
         case SNOW: return "Snow";
         case ICE: return "Ice";
+        case SAND: return "Sand";
+        case SANDSTONE: return "Sandstone";
+        case CACTUS: return "Cactus";
         case REDSTONE_WIRE: return "Redstone dust";
         case REDSTONE_LEVER: return "Lever";
         case REDSTONE_TORCH: return "Redstone torch";

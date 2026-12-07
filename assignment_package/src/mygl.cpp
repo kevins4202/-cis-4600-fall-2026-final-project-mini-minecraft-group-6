@@ -472,12 +472,13 @@ void MyGL::mousePressEvent(QMouseEvent *e)
 
     if (e->button() == Qt::LeftButton) {
         const BlockType broken = m_terrain.getGlobalBlockAt(block.x, block.y, block.z);
-        // Preflight every attached component before changing the world.
-        // Powered and wall-mounted variants collect as their base item.
+        if (broken == EMPTY || broken == BEDROCK || isLiquid(broken)) return;
+        // Breaking is independent of capacity. Store what fits; excess is not
+        // retained. Snapshot attached components before terrain removes them.
         Inventory afterBreak = m_inventory;
-        if (!afterBreak.collect(broken)) return;
+        afterBreak.collect(broken);
         for (const glm::ivec3 &p : m_terrain.attachedComponents(block)) {
-            if (!afterBreak.collect(m_terrain.getGlobalBlockAt(p.x, p.y, p.z))) return;
+            afterBreak.collect(m_terrain.getGlobalBlockAt(p.x, p.y, p.z));
         }
         // Break the block we hit
         m_terrain.setGlobalBlockAt(

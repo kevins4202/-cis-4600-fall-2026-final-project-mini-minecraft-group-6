@@ -157,11 +157,36 @@ int main(int argc, char **argv) {
     check(get(79) == ICE && game.m_inventory.count(ICE) == 0,
           "Moved hotbar stack supplies the actual placed block");
     game.m_inventory = Inventory(0);
+    set(78, STONE);
+    for (BlockType type : {SAND, SANDSTONE, CACTUS}) {
+        check(game.m_inventory.count(type) == 0, "Biome block is not already in inventory");
+        set(79, type);
+        click(Qt::LeftButton);
+        check(get(79) == EMPTY && game.m_inventory.count(type) == 1,
+              "Breaking a new biome block collects its exact type");
+        check(game.m_inventory.select(type), "Collected biome block can be selected");
+        click(Qt::RightButton);
+        check(get(79) == type && game.m_inventory.count(type) == 0,
+              "Collected biome block can be placed from inventory");
+        click(Qt::LeftButton);
+    }
+    game.m_inventory = Inventory(0);
     for (int i = 0; i < Inventory::TOTAL_SLOTS * Inventory::STACK_LIMIT; ++i)
         game.m_inventory.collect(STONE);
+    set(79, SANDSTONE);
+    game.m_terrain.setGlobalBlockAt(80, 152, 79, REDSTONE_TORCH);
+    click(Qt::LeftButton);
+    check(get(79) == EMPTY && game.m_terrain.getGlobalBlockAt(80, 152, 79) == EMPTY,
+          "Full inventory does not prevent breaking a support or removing attached components");
+    check(game.m_inventory.count(STONE) == Inventory::TOTAL_SLOTS * Inventory::STACK_LIMIT &&
+          game.m_inventory.count(SANDSTONE) == 0 && game.m_inventory.count(REDSTONE_TORCH) == 0,
+          "Overflow is not stored and existing inventory stays intact");
     set(79, STONE);
     click(Qt::LeftButton);
-    check(get(79) == STONE, "Full inventory prevents breaking and losing a block");
+    check(get(79) == EMPTY, "Full matching stacks do not prevent block breaking");
+    set(79, BEDROCK);
+    click(Qt::LeftButton);
+    check(get(79) == BEDROCK, "Bedrock remains unbreakable even with full inventory");
     RayHit outlineHit;
     set(79, EMPTY);
     set(78, STONE);

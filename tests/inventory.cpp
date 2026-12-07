@@ -49,10 +49,27 @@ int main(int argc, char **argv) {
         check(full.collect(STONE), "Fill all hotbar and storage stacks");
     check(!full.canCollect(STONE) && !full.collect(STONE) && !full.collect(DIRT),
           "Full inventory rejects collection without losing existing items");
-    Inventory starter;
-    for (BlockType type : Inventory::TYPES)
-        check(starter.count(type) == 16, "Starting supplies must be consistent");
+    Inventory defaults;
+    for (BlockType type : Inventory::STARTER_TYPES)
+        check(defaults.count(type) == 16, "Starting supplies must be consistent");
+    for (BlockType type : {SAND, SANDSTONE, CACTUS})
+        check(defaults.count(type) == 0 && defaults.canCollect(type),
+              "New biome blocks are collectable without being starter items");
+    for (int id = int(EMPTY); id <= int(CACTUS); ++id) {
+        const BlockType type = static_cast<BlockType>(id);
+        Inventory collected(0);
+        const bool expected = type != EMPTY && type != BEDROCK && !isLiquid(type);
+        check(collected.collect(type) == expected, "Every current block type has collection coverage");
+        if (expected)
+            check(collected.slotType(0) == inventoryBlockType(type) && collected.count(type) == 1,
+                  "Collect powered and mounted variants as the base item");
+    }
+    check(!defaults.collect(static_cast<BlockType>(255)), "Unknown block IDs are rejected");
 
+    // Use a five-stack fixture so transfer tests do not depend on starter choices.
+    Inventory starter(0);
+    for (BlockType type : {GRASS, DIRT, STONE, SNOW, ICE})
+        for (int i = 0; i < 16; ++i) starter.collect(type);
     InventoryWidget widget(starter);
     widget.resize(800, 600);
     widget.show();
@@ -79,7 +96,7 @@ int main(int argc, char **argv) {
     click(QPointF(656, 552));
     check(starter.slotType(8) == DIRT && starter.slotType(1) == GRASS,
           "Clicking occupied destination swaps both stacks");
-    for (BlockType type : Inventory::TYPES)
+    for (BlockType type : {GRASS, DIRT, STONE, SNOW, ICE})
         check(starter.count(type) == 16, "Moving stacks never loses or duplicates items");
     click(QPointF(272, 552));
     click(QPointF(1, 1), Qt::RightButton);
@@ -92,6 +109,13 @@ int main(int argc, char **argv) {
     widget.setOpen(true);
     click(QPointF(400, 334));
     check(starter.slotType(2) == STONE, "Closing cancels move without losing stack");
+    // Render the newly collectable materials in storage to check all new icons.
+    for (BlockType type : {SAND, SANDSTONE, CACTUS}) {
+        starter.collect(type);
+        int source = 0;
+        while (starter.slotType(source) != type) ++source;
+        starter.moveStack(source, 9 + Inventory::indexOf(type) - Inventory::indexOf(SAND));
+    }
     QImage preview(widget.size(), QImage::Format_ARGB32_Premultiplied);
     preview.fill(Qt::transparent);
     widget.render(&preview);

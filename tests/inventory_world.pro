@@ -1,4 +1,4 @@
-QT += core widgets openglwidgets
+QT += core widgets openglwidgets multimedia
 CONFIG += console c++17
 CONFIG -= app_bundle
 TARGET = inventory_world_test
@@ -6,9 +6,11 @@ TARGET = inventory_world_test
 QMAKE_CXXFLAGS += -fno-access-control
 INCLUDEPATH += ../assignment_package/src ../assignment_package/include
 HEADERS += ../assignment_package/src/mygl.h
-RESOURCES += ../assignment_package/textures.qrc ../assignment_package/glsl.qrc
+RESOURCES += ../assignment_package/textures.qrc ../assignment_package/glsl.qrc ../assignment_package/sounds.qrc
 SOURCES += inventory_world.cpp \
     ../assignment_package/src/mygl.cpp \
+    ../assignment_package/src/soundmanager.cpp \
+    ../assignment_package/src/scene/redstone.cpp \
     ../assignment_package/src/inventorywidget.cpp \
     ../assignment_package/src/scene/texture.cpp \
     ../assignment_package/src/scene/worldaxes.cpp \

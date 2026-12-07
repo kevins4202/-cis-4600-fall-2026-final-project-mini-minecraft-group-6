@@ -14,14 +14,21 @@ InventoryWidget::InventoryWidget(Inventory &inventory, QWidget *parent)
     const QImage atlas(":/textures/minecraft_textures_all.png");
     const std::array<AtlasLayout::Tile, Inventory::TYPES.size()> tiles{{AtlasLayout::GRASS_TOP,
                                                                         AtlasLayout::DIRT, AtlasLayout::STONE, AtlasLayout::SNOW, AtlasLayout::ICE,
-                                                                        AtlasLayout::REDSTONE_DUST, AtlasLayout::LEVER_HANDLE, AtlasLayout::REDSTONE_LAMP_OFF, AtlasLayout::REDSTONE_TORCH_ON}};
+                                                                        AtlasLayout::REDSTONE_DUST, AtlasLayout::LEVER_HANDLE, AtlasLayout::REDSTONE_LAMP_OFF, AtlasLayout::REDSTONE_TORCH_ON,
+        AtlasLayout::SAND, AtlasLayout::SANDSTONE_TOP, AtlasLayout::CACTUS_TOP}};
     for (size_t i = 0; i < tiles.size(); ++i) {
         const int tileWidth = atlas.width() / 16;
         const int tileHeight = atlas.height() / 16;
         m_icons[i] = QPixmap::fromImage(atlas.copy(tiles[i].column * tileWidth,
                                                    tiles[i].rowFromTop * tileHeight, tileWidth, tileHeight));
-        const auto side = i == 0 ? AtlasLayout::GRASS_SIDE
-                                 : (Inventory::TYPES[i] == REDSTONE_LEVER ? AtlasLayout::LEVER_BASE : tiles[i]);
+        AtlasLayout::Tile side = tiles[i];
+        switch (Inventory::TYPES[i]) {
+        case GRASS: side = AtlasLayout::GRASS_SIDE; break;
+        case REDSTONE_LEVER: side = AtlasLayout::LEVER_BASE; break;
+        case SANDSTONE: side = AtlasLayout::SANDSTONE_SIDE; break;
+        case CACTUS: side = AtlasLayout::CACTUS_SIDE; break;
+        default: break;
+        }
         m_sideIcons[i] = QPixmap::fromImage(atlas.copy(side.column * tileWidth,
                                                        side.rowFromTop * tileHeight, tileWidth, tileHeight));
         if (Inventory::TYPES[i] == REDSTONE_WIRE) {
