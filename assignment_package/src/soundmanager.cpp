@@ -33,6 +33,8 @@ SoundManager::SoundManager() {
     prepare(m_softSteps[1], "qrc:/sounds/step_soft_2.wav", false, 0.38f);
     prepare(m_stoneSteps[0], "qrc:/sounds/step_stone_1.wav", false, 0.34f);
     prepare(m_stoneSteps[1], "qrc:/sounds/step_stone_2.wav", false, 0.34f);
+    prepare(m_sandSteps[0], "qrc:/sounds/step_sand_1.wav", false, 0.38f);
+    prepare(m_sandSteps[1], "qrc:/sounds/step_sand_2.wav", false, 0.38f);
     prepare(m_wind, "qrc:/sounds/wind.wav", true, 0.f);
     prepare(m_water, "qrc:/sounds/water.wav", true, 0.f);
     prepare(m_lava, "qrc:/sounds/lava.wav", true, 0.f);
@@ -47,6 +49,7 @@ void SoundManager::toggleMuted() {
 void SoundManager::suspend() {
     for (auto &sound : m_softSteps) stop(sound);
     for (auto &sound : m_stoneSteps) stop(sound);
+    for (auto &sound : m_sandSteps) stop(sound);
     stop(m_wind);
     stop(m_water);
     stop(m_lava);
@@ -108,7 +111,7 @@ void SoundManager::playFootstep(const Player &player, const Terrain &terrain) {
     }
     if (!isSolidBlock(floor)) return;
     const bool soft = floor == GRASS || floor == DIRT || floor == SNOW;
-    auto &variants = soft ? m_softSteps : m_stoneSteps;
+    auto &variants = floor == SAND ? m_sandSteps : soft ? m_softSteps : m_stoneSteps;
     QSoundEffect &effect = variants[m_nextStep++ % variants.size()];
     if (effect.status() == QSoundEffect::Ready) effect.play();
 }

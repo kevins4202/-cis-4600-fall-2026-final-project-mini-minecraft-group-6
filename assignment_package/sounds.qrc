@@ -4,6 +4,8 @@
         <file alias="step_soft_2.wav">sounds/step_soft_2.wav</file>
         <file alias="step_stone_1.wav">sounds/step_stone_1.wav</file>
         <file alias="step_stone_2.wav">sounds/step_stone_2.wav</file>
+        <file alias="step_sand_1.wav">sounds/step_sand_1.wav</file>
+        <file alias="step_sand_2.wav">sounds/step_sand_2.wav</file>
         <file alias="wind.wav">sounds/wind.wav</file>
         <file alias="water.wav">sounds/water.wav</file>
         <file alias="lava.wav">sounds/lava.wav</file>

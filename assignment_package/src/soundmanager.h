@@ -10,6 +10,7 @@ class Terrain;
 class SoundManager {
     std::array<QSoundEffect, 2> m_softSteps;
     std::array<QSoundEffect, 2> m_stoneSteps;
+    std::array<QSoundEffect, 2> m_sandSteps;
     QSoundEffect m_wind;
     QSoundEffect m_water;
     QSoundEffect m_lava;
